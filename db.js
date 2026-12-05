@@ -43,3 +43,40 @@ async function withTransaction(fn) {
 }
 
 module.exports = { pool, withTransaction };
+
+// Applies database/schema.sql and every database/migrations/*.sql file that has not run yet.
+// All files are additive and safe to re-run; an advisory lock stops two servers migrating at once.
+async function migrate({ log = console.log } = {}) {
+  const fs = require("fs");
+  const path = require("path");
+  const dir = path.join(__dirname, "database");
+  const client = await pool.connect();
+  try {
+    await client.query("SELECT pg_advisory_lock(727274)");
+    await client.query(fs.readFileSync(path.join(dir, "schema.sql"), "utf8"));
+    await client.query(
+      "CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    );
+    const { rows } = await client.query("SELECT name FROM schema_migrations");
+    const done = new Set(rows.map((r) => r.name));
+    const files = fs.readdirSync(path.join(dir, "migrations")).filter((f) => f.endsWith(".sql")).sort();
+    for (const file of files) {
+      if (done.has(file)) continue;
+      await client.query("BEGIN");
+      try {
+        await client.query(fs.readFileSync(path.join(dir, "migrations", file), "utf8"));
+        await client.query("INSERT INTO schema_migrations (name) VALUES ($1)", [file]);
+        await client.query("COMMIT");
+        log(`Database updated: ${file}`);
+      } catch (err) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw new Error(`Migration ${file} failed: ${err.message}`);
+      }
+    }
+  } finally {
+    await client.query("SELECT pg_advisory_unlock(727274)").catch(() => {});
+    client.release();
+  }
+}
+
+module.exports.migrate = migrate;
