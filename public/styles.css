@@ -362,3 +362,10 @@ tr.clickable:hover td { background: var(--bg); }
 .calc-notes li { margin-bottom: 4px; }
 pre.json { white-space: pre-wrap; font-size: .8rem; background: var(--bg); padding: 8px; border-radius: 8px; max-height: 300px; overflow: auto; }
 @media print { .payslip { border: 0; padding: 0; max-width: none; } }
+
+/* Stage 5: checklists, cards with a warning */
+.checklist .check-item { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.checklist .check-item:last-of-type { border-bottom: 0; }
+.checklist .check-item label.check { flex: 1 1 260px; }
+.checklist .note-in { flex: 1 1 200px; max-width: 320px; }
+.warn-card { background: var(--warn-bg); border-color: var(--warn); }

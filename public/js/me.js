@@ -47,8 +47,12 @@ registerView("me", {
       ${tableHtml([["day", "Date", "date"], ["in_time", "In"], ["out_time", "Out"], ["worked_hours", "Hours", "num"], ["st", "Status", "html"], ["act", "", "html"]],
         me.attendance.map((a) => ({ ...a, st: badge(...ATT_STATUS[a.status]) + (a.correction ? " " + badge("Correction asked", "warn") : ""),
           act: a.payroll_run_id ? "" : `<button class="btn ghost small" data-fix="${a.id}">Something wrong?</button>` })), { empty: "Nothing yet." })}
+      <div id="my-eotm"></div>
+      <p><button class="btn ghost" id="my-incident">Report an incident or accident</button></p>
       <p class="muted small-print">Bank account on file: ${esc(e.bank_name || "—")} ${esc(e.bank_account || "")}. Tell HR if anything here is wrong.</p>`;
 
+    myEotmSection($("#my-eotm"));
+    $("#my-incident").addEventListener("click", () => incidentDialog());
     $("#clock").addEventListener("click", async (ev) => {
       ev.target.disabled = true;
       try {

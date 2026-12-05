@@ -67,7 +67,25 @@ It grew out of the CCROW inventory app and keeps all of its data. It is being bu
 - **Rates** are versioned tables with start dates (Payroll → Rates), not fixed in the code. Check them against the
   official KWSP, PERKESO and LHDN tables before the first real payroll, and every year.
 
-Coming next: operations & Employee of the Month.
+**Stage 5: operations, customers and Employee of the Month**
+
+- **Checklists**: opening, closing and cleaning lists (daily, weekly or monthly) ticked on a phone; anything not done needs
+  a note; a manager marks them as checked. Lists are editable under Operations → Checklist setup.
+- **Temperatures**: fridges, freezers and hot holding with safe ranges; an out-of-range reading needs the action taken
+  and shows on the dashboard until sorted.
+- **Equipment**: register with supplier, warranty and service interval; breakdowns (anyone can report), repairs and
+  services with cost and photos; service-due and broken alerts; maintenance cost report.
+- **Incidents** (customer, safety, food safety, equipment) from anyone, followed up by a manager.
+- **Training records** per staff member with expiry dates; training matrix report.
+- **Customers and loyalty** (no POS: staff record visits at the counter): members with phone, birthday month and
+  consent for offers; points per RM, tiers, referral and birthday bonuses; using points or turning them into vouchers;
+  campaign vouchers with one-time codes; "remove their details" for PDPA requests.
+- **Customer feedback** (compliments, complaints, suggestions) naming staff; complaints stay open until a manager records
+  what was done.
+- **Employee of the Month**: each month's scores come from the records (attendance, feedback, nominations, checklists,
+  incidents, roster, training) with the evidence shown; managers fill gaps or override with a written reason; staff
+  nominate colleagues, see their own breakdown and can ask for a correction; tie-break rule, provisional new starters,
+  owner approval with award and announcement, history report. Weights are in Settings.
 
 Database updates run automatically when the server starts (`database/migrations/`). They only add tables and
 columns, so existing data is kept.

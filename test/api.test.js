@@ -692,3 +692,140 @@ test("staff, roster, clock in/out, leave and a full payroll month", async () => 
   assert.equal((await call("GET", "/statutory-tables", { token: adminToken })).data.filter((t) => t.kind === "eis").length, 2);
   assert.equal((await call("POST", "/statutory-tables", { token: sitiToken, body: { kind: "eis" } })).status, 403);
 });
+
+// ---------- stage 5: operations, loyalty, Employee of the Month ----------
+
+test("equipment, checklists, temperatures, incidents and training", async () => {
+  await call("POST", "/users", { token: adminToken, body: { username: "joe", password: "pass123", role: "kitchen" } });
+  const joe = await login("joe", "pass123");
+  const eq = await call("POST", "/equipment", { token: adminToken, body: { name: "Espresso machine", serial_no: "SN1", location: "Bar", service_every_days: 90 } });
+  assert.equal(eq.status, 201);
+  assert.ok(eq.data.next_service_date);
+  assert.equal((await call("POST", "/equipment", { token: joe, body: { name: "x" } })).status, 403);
+  const bd = await call("POST", `/equipment/${eq.data.id}/logs`, { token: joe, body: { kind: "breakdown", description: "Steam wand leaking" } });
+  assert.equal(bd.status, 201);
+  assert.equal((await call("GET", `/equipment/${eq.data.id}`, { token: joe })).data.status, "broken");
+  assert.equal((await call("POST", `/equipment/${eq.data.id}/logs`, { token: joe, body: { kind: "service", description: "x" } })).status, 403);
+  await call("PUT", `/maintenance/${bd.data.id}`, { token: adminToken, body: { done: true, cost: 180, downtime_hours: 5, resolution: "Seal replaced" } });
+  assert.equal((await call("GET", `/equipment/${eq.data.id}`, { token: joe })).data.status, "working");
+
+  const cl = (await call("GET", "/checklists?day=2026-12-07", { token: joe })).data;
+  assert.ok(cl.today.length >= 3, "daily checklists plus the Monday weekly one");
+  const t = cl.today[0].template;
+  const half = await call("POST", `/checklists/${t.id}/run`, { token: joe, body: { day: "2026-12-07", items: [{ done: true }], finish: true } });
+  assert.equal(half.status, 400);
+  const items = t.items.map((_, i) => (i === 0 ? { done: false, note: "No soap delivered" } : { done: true }));
+  const done = await call("POST", `/checklists/${t.id}/run`, { token: joe, body: { day: "2026-12-07", items, finish: true } });
+  assert.equal(done.data.status, "done");
+  assert.equal(done.data.completed_by, "joe");
+  assert.equal((await call("POST", `/checklist-runs/${done.data.id}/verify`, { token: adminToken })).data.status, "verified");
+  assert.equal((await call("POST", `/checklists/${t.id}/run`, { token: joe, body: { day: "2026-12-07", items } })).status, 400, "closed once checked");
+
+  const unit = await call("POST", "/temp-units", { token: adminToken, body: { name: "Bar chiller", kind: "chiller" } });
+  assert.equal(unit.data.max_c, 5);
+  assert.equal((await call("POST", "/temp-logs", { token: joe, body: { unit_id: unit.data.id, reading_c: 3.5 } })).data.in_range, true);
+  assert.equal((await call("POST", "/temp-logs", { token: joe, body: { unit_id: unit.data.id, reading_c: 9 } })).status, 400, "needs a corrective action");
+  const bad = await call("POST", "/temp-logs", { token: joe, body: { unit_id: unit.data.id, reading_c: 9, action: "Moved milk to back fridge" } });
+  assert.equal(bad.data.in_range, false);
+  assert.equal((await call("GET", "/dashboard", { token: adminToken })).data.temp_alerts, 1);
+  await call("POST", `/temp-logs/${bad.data.id}/resolve`, { token: adminToken, body: { note: "Door seal fixed" } });
+  assert.equal((await call("GET", "/dashboard", { token: adminToken })).data.temp_alerts, 0);
+
+  const inc = await call("POST", "/incidents", { token: joe, body: { kind: "safety", description: "Wet floor near sink, slipped" } });
+  assert.equal(inc.status, 201);
+  assert.equal((await call("GET", "/incidents", { token: joe })).data.length, 1);
+  assert.equal((await call("PUT", `/incidents/${inc.data.id}`, { token: adminToken, body: { action: "Mat added", close: true } })).data.status, "closed");
+
+  const emps = (await call("GET", "/employees", { token: adminToken })).data;
+  const tr = await call("POST", "/training", { token: adminToken, body: { employee_id: emps[0].id, skill: "Food handler (typhoid jab & course)", completed_on: "2026-12-02", expires_on: "2029-12-02" } });
+  assert.equal(tr.status, 201);
+  for (const key of ["operations_log", "maintenance_costs", "training_matrix"]) assert.equal((await call("GET", `/reports/${key}?from=2026-12-01&to=2026-12-31`, { token: adminToken })).status, 200, key);
+});
+
+test("customers, points, vouchers and feedback", async () => {
+  await call("POST", "/users", { token: adminToken, body: { username: "cash", password: "pass123", role: "cashier" } });
+  const cash = await login("cash", "pass123");
+  const a = await call("POST", "/customers", { token: cash, body: { name: "Aisha", phone: "012-345 6789", marketing_consent: true, birthday_month: new Date().getUTCMonth() + 1 } });
+  assert.equal(a.status, 201);
+  assert.equal(a.data.phone, "+60123456789");
+  assert.ok(a.data.consent_at);
+  assert.equal((await call("POST", "/customers", { token: cash, body: { name: "Dup", phone: "0123456789" } })).status, 409);
+  const b = await call("POST", "/customers", { token: cash, body: { name: "Ben", referred_code: a.data.referral_code.toLowerCase() } });
+  assert.equal(b.data.points, 0);
+  let aisha = (await call("GET", `/customers/${a.data.id}`, { token: cash })).data;
+  assert.equal(aisha.points, 50, "referral bonus");
+  assert.equal((await call("GET", "/customers?q=0123456", { token: cash })).data[0].id, a.data.id, "search by phone");
+  const earn = await call("POST", `/customers/${a.data.id}/earn`, { token: cash, body: { spend: 23.9 } });
+  assert.equal(earn.data.earned, 23);
+  assert.equal(earn.data.visits, 1);
+  assert.equal((await call("POST", `/customers/${a.data.id}/birthday`, { token: cash })).data.points, 173);
+  assert.equal((await call("POST", `/customers/${a.data.id}/birthday`, { token: cash })).status, 400, "once a year");
+  assert.equal((await call("POST", `/customers/${a.data.id}/redeem`, { token: cash, body: { points: 500, description: "Free drink" } })).status, 400);
+  const red = await call("POST", `/customers/${a.data.id}/redeem`, { token: cash, body: { points: 100, description: "Free Thai milk tea", as_voucher: true } });
+  assert.equal(red.data.points, 73);
+  const code = red.data.voucher.code;
+  assert.equal((await call("POST", "/vouchers/redeem", { token: cash, body: { code: code.toLowerCase() } })).data.status, "redeemed");
+  assert.equal((await call("POST", "/vouchers/redeem", { token: cash, body: { code } })).status, 400, "only once");
+  const promo = await call("POST", "/vouchers", { token: adminToken, body: { description: "RM5 off, min RM30", value: 5, min_spend: 30, count: 3, prefix: "IG", campaign: "Instagram follow", expires_on: "2026-01-01" } });
+  assert.equal(promo.data.length, 3);
+  assert.match(promo.data[0].code, /^IG/);
+  assert.equal((await call("POST", "/vouchers/redeem", { token: cash, body: { code: promo.data[0].code } })).status, 400, "expired");
+  assert.equal((await call("POST", "/vouchers", { token: cash, body: { description: "x" } })).status, 403);
+
+  const emps = (await call("GET", "/employees", { token: adminToken })).data;
+  const fb = await call("POST", "/feedback", { token: cash, body: { customer_id: a.data.id, kind: "compliment", rating: 5, comment: "Siti was so friendly", employee_id: emps[0].id } });
+  assert.equal(fb.data.status, "resolved");
+  const cp = await call("POST", "/feedback", { token: cash, body: { kind: "complaint", rating: 2, comment: "Drink too sweet", channel: "Google review" } });
+  assert.equal(cp.data.status, "open");
+  assert.equal((await call("PUT", `/feedback/${cp.data.id}`, { token: adminToken, body: { recovery_action: "Replied and offered voucher", resolve: true } })).data.status, "resolved");
+
+  assert.equal((await call("POST", `/customers/${b.data.id}/forget`, { token: adminToken })).status, 200);
+  const ben = (await call("GET", `/customers/${b.data.id}`, { token: adminToken })).data;
+  assert.equal(ben.name, "Removed customer");
+  assert.equal(ben.phone, null);
+  for (const key of ["loyalty_summary", "customer_feedback"]) assert.equal((await call("GET", `/reports/${key}?from=2026-01-01&to=2026-12-31`, { token: adminToken })).status, 200, key);
+});
+
+test("Employee of the Month: scoring, review, nominations and approval", async () => {
+  const siti = await login("siti", "pass123");
+  const mine = (await call("GET", "/me/eotm", { token: siti })).data;
+  assert.ok(mine.colleagues.length >= 0);
+  // Nominations are for the current month.
+  const emps = (await call("GET", "/employees", { token: adminToken })).data;
+  const sitiEmp = emps.find((e) => e.username === "siti");
+  const other = await call("POST", "/employees", { token: adminToken, body: { full_name: "Lee Wei", department: "Bar", start_date: "2025-01-01", user_id: null } });
+  const nom = await call("POST", "/me/eotm/nominate", { token: siti, body: { nominee_id: other.data.id, reason: "Covered my shift and trained the new barista" } });
+  assert.equal(nom.status, 201);
+  assert.equal((await call("POST", "/me/eotm/nominate", { token: siti, body: { nominee_id: other.data.id, reason: "Again, helped a lot today" } })).status, 409);
+  assert.equal((await call("POST", "/me/eotm/nominate", { token: siti, body: { nominee_id: sitiEmp.id, reason: "I am the best at everything" } })).status, 400);
+
+  const month = mine.month;
+  const p = await call("POST", "/eotm", { token: adminToken, body: { period: month } });
+  assert.equal(p.status, 201);
+  let d = (await call("GET", `/eotm/${p.data.id}`, { token: adminToken })).data;
+  const lee = d.scores.find((s) => s.employee_id === other.data.id);
+  assert.equal(lee.auto.teamwork.score, 70, "one nomination");
+  assert.match(lee.auto.attendance.evidence, /No attendance/);
+  assert.ok(lee.flags.some((f) => f.includes("No score yet")));
+  // Manager must give a reason.
+  assert.equal((await call("PUT", `/eotm/${p.data.id}/scores/${other.data.id}`, { token: adminToken, body: { manual: { manager: { score: 90 } } } })).status, 400);
+  await call("PUT", `/eotm/${p.data.id}/scores/${other.data.id}`, { token: adminToken, body: { manual: { manager: { score: 95, reason: "Ran the bar alone during the rush" }, service: { score: 90, reason: "Mystery shopper visit" } } } });
+  d = (await call("GET", `/eotm/${p.data.id}`, { token: adminToken })).data;
+  const lee2 = d.scores.find((s) => s.employee_id === other.data.id);
+  assert.ok(lee2.total > 0);
+  // Staff sees own breakdown and can ask for a correction while in review.
+  const myScores = (await call("GET", "/me/eotm", { token: siti })).data.scores;
+  assert.equal(myScores.length, 1);
+  assert.equal((await call("POST", `/me/eotm/${myScores[0].id}/correction`, { token: siti, body: { text: "I did the closing checklist every day" } })).status, 200);
+  // Approval: picking someone other than the top scorer needs a reason.
+  const top = d.scores.find((s) => !s.provisional && s.total != null);
+  const notTop = d.scores.find((s) => s.employee_id !== top.employee_id);
+  assert.equal((await call("POST", `/eotm/${p.data.id}/approve`, { token: adminToken, body: { winner_employee_id: notTop.employee_id } })).status, 400);
+  const ok = await call("POST", `/eotm/${p.data.id}/approve`, { token: adminToken, body: { winner_employee_id: top.employee_id, award: "RM100 voucher", tie_break_note: d.tie ? "Panel decision: more service evidence" : undefined } });
+  assert.equal(ok.data.status, "approved");
+  assert.match(ok.data.announcement, /Employee of the Month/);
+  assert.equal((await call("POST", `/me/eotm/${myScores[0].id}/correction`, { token: siti, body: { text: "late" } })).status, 400, "closed after approval");
+  assert.equal((await call("GET", "/me/eotm", { token: siti })).data.winners.length, 1);
+  assert.equal((await call("GET", `/reports/eotm_history?from=2026-01-01&to=2027-12-31`, { token: adminToken })).status, 200);
+  assert.equal((await call("GET", "/eotm", { token: siti })).status, 403);
+});
