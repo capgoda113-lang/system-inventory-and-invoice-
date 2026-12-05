@@ -1,0 +1,308 @@
+"use strict";
+// Shared helpers: API calls, formatting, dialogs, navigation and login.
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+const state = {
+  token: localStorage.getItem("ccrow.token"),
+  user: null,
+  settings: {},
+  meta: {},
+};
+
+// ---------- API ----------
+
+async function api(path, { method = "GET", body, raw, headers = {}, blob = false } = {}) {
+  const res = await fetch(`/api${path}`, {
+    method,
+    headers: {
+      ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+      ...(state.token ? { Authorization: `Bearer ${state.token}` } : {}),
+      ...headers,
+    },
+    body: raw !== undefined ? raw : body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  if (res.status === 401 && path !== "/auth/login") {
+    logout();
+    throw new Error("Please log in again");
+  }
+  if (res.status === 204) return null;
+  if (blob && res.ok) return res.blob();
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  return data;
+}
+
+const blobCache = new Map();
+async function documentUrl(id) {
+  if (!blobCache.has(id)) blobCache.set(id, URL.createObjectURL(await api(`/documents/${id}`, { blob: true })));
+  return blobCache.get(id);
+}
+
+// ---------- formatting ----------
+
+const esc = (s) =>
+  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmtNum = (n) => (n == null || n === "" ? "" : Number(n).toLocaleString(undefined, { maximumFractionDigits: 2 }));
+const fmtMoney = (n, dp = 2) =>
+  n == null || n === "" ? "" : `RM ${Number(n).toLocaleString(undefined, { minimumFractionDigits: dp, maximumFractionDigits: dp })}`;
+const today = () => new Date().toLocaleDateString("en-CA");
+const monthStart = () => today().slice(0, 8) + "01";
+
+function fmtDate(d) {
+  if (!d) return "";
+  const date = new Date(String(d).length === 10 ? `${d}T00:00:00` : d);
+  return date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}
+function fmtDateTime(d) {
+  return d ? new Date(d).toLocaleString(undefined, { day: "numeric", month: "short", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+}
+function daysUntil(dateStr) {
+  const t = new Date();
+  t.setHours(0, 0, 0, 0);
+  return Math.round((new Date(`${dateStr}T00:00:00`) - t) / 86400000);
+}
+const label = (s) => String(s ?? "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+const can = (perm) => !!state.user?.permissions?.includes(perm);
+const options = (list, selected, { blank } = {}) =>
+  (blank !== undefined ? `<option value="">${esc(blank)}</option>` : "") +
+  list
+    .map((o) => {
+      const [value, text] = Array.isArray(o) ? o : typeof o === "object" ? [o.id, o.name] : [o, o];
+      return `<option value="${esc(value)}" ${String(value) === String(selected ?? "") ? "selected" : ""}>${esc(text)}</option>`;
+    })
+    .join("");
+
+let toastTimer;
+function toast(message, isError = false) {
+  const el = $("#toast");
+  el.textContent = message;
+  el.classList.toggle("error", isError);
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (el.hidden = true), isError ? 6000 : 2500);
+}
+
+function showFormError(form, message) {
+  const el = $(".error", form);
+  if (!el) return toast(message, true);
+  el.textContent = message || "";
+  el.hidden = !message;
+}
+
+function downloadFile(name, content, type = "text/csv") {
+  const blob = content instanceof Blob ? content : new Blob([content], { type });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+function toCsv(columns, rows) {
+  const cell = (v) => {
+    const s = v == null ? "" : String(v);
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  return [columns.map((c) => cell(c[1])).join(","), ...rows.map((r) => columns.map((c) => cell(r[c[0]])).join(","))].join("\n");
+}
+
+// ---------- dialog ----------
+
+/**
+ * openDialog({ title, body, submitLabel, wide, onSubmit(form) => false to keep open, actions: [{label, cls, onClick(form)}] })
+ */
+function openDialog({ title, body, submitLabel = "Save", wide = false, onSubmit, actions = [], cancelLabel = "Cancel" }) {
+  const dlg = $("#dialog");
+  dlg.classList.toggle("wide", wide);
+  $("#dialog-body").innerHTML = `<form class="dialog-form" method="dialog">
+    <h2>${esc(title)}</h2>
+    ${body}
+    <p class="error" hidden></p>
+    <div class="dialog-actions">
+      ${actions.map((a, i) => `<button type="button" class="btn ${a.cls || "ghost"}" data-extra="${i}">${esc(a.label)}</button>`).join("")}
+      <span class="spacer"></span>
+      <button type="button" class="btn ghost" data-close>${esc(cancelLabel)}</button>
+      ${onSubmit ? `<button type="submit" class="btn primary">${esc(submitLabel)}</button>` : ""}
+    </div>
+  </form>`;
+  const form = $("form", dlg);
+  $("[data-close]", form).addEventListener("click", () => dlg.close());
+  $$("[data-extra]", form).forEach((b) =>
+    b.addEventListener("click", async () => {
+      try {
+        const r = await actions[Number(b.dataset.extra)].onClick(form);
+        if (r !== false) dlg.close();
+      } catch (ex) {
+        showFormError(form, ex.message);
+      }
+    })
+  );
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = $("button[type=submit]", form);
+    btn.disabled = true;
+    try {
+      const r = await onSubmit(form);
+      if (r !== false) dlg.close();
+    } catch (ex) {
+      showFormError(form, ex.message);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  dlg.showModal();
+  const first = $("input:not([type=hidden]):not([type=radio]):not([type=checkbox]), select, textarea", form);
+  if (first && !("ontouchstart" in window)) first.focus();
+  return form;
+}
+
+function confirmDialog(title, message, { okLabel = "Yes", input = null } = {}) {
+  return new Promise((resolve) => {
+    let done = false;
+    openDialog({
+      title,
+      body: `<p>${esc(message)}</p>${input ? `<label>${esc(input)} <input name="answer" required /></label>` : ""}`,
+      submitLabel: okLabel,
+      onSubmit: (form) => {
+        done = true;
+        resolve(input ? form.answer.value : true);
+      },
+    });
+    $("#dialog").addEventListener("close", () => !done && resolve(false), { once: true });
+  });
+}
+
+// ---------- navigation ----------
+
+const views = {};
+const NAV_ORDER = [];
+function registerView(name, def) {
+  views[name] = def;
+  if (def.nav) {
+    NAV_ORDER.push(name);
+    NAV_ORDER.sort((a, b) => (views[a].order || 50) - (views[b].order || 50));
+  }
+}
+
+function visible(name) {
+  const v = views[name];
+  return v && (!v.perm || [].concat(v.perm).some(can));
+}
+
+function renderNav() {
+  $("#nav").innerHTML = NAV_ORDER.filter(visible)
+    .map((n) => `<a href="#/${n}" data-view="${n}"><span class="ico">${views[n].icon || "•"}</span><span>${esc(views[n].title)}</span></a>`)
+    .join("");
+}
+
+let currentView = null;
+async function route() {
+  if (!state.user) return;
+  const [name, ...params] = location.hash.replace(/^#\/?/, "").split("/");
+  const fallback = NAV_ORDER.find(visible);
+  const viewName = visible(name) ? name : fallback;
+  if (viewName !== name) {
+    location.replace(`#/${viewName}`);
+    return;
+  }
+  $$("#nav a").forEach((a) => a.classList.toggle("active", a.dataset.view === viewName));
+  const main = $("#main");
+  if (currentView !== viewName || !params.length) main.innerHTML = `<p class="muted loading">Loading…</p>`;
+  currentView = viewName;
+  try {
+    await views[viewName].load(main, params.map(decodeURIComponent));
+  } catch (ex) {
+    main.innerHTML = `<div class="card"><p class="error">${esc(ex.message)}</p></div>`;
+  }
+}
+window.addEventListener("hashchange", route);
+const go = (hash) => (location.hash === hash ? route() : (location.hash = hash));
+
+// ---------- auth ----------
+
+function logout() {
+  state.token = null;
+  state.user = null;
+  localStorage.removeItem("ccrow.token");
+  $("#app-view").hidden = true;
+  $("#login-view").hidden = false;
+}
+
+async function enterApp(user) {
+  state.user = user;
+  $("#whoami").textContent = user.full_name || user.username;
+  $("#whorole").textContent = user.role_label;
+  try {
+    const [settings, stockMeta, invMeta] = await Promise.all([api("/settings"), api("/meta/stock"), api("/meta/invoices")]);
+    state.settings = settings;
+    state.meta = { ...stockMeta, ...invMeta };
+    $$(".company-name").forEach((el) => (el.textContent = settings.company_name || "Cheevit Cheeva"));
+    document.title = settings.company_name || "Cheevit Cheeva";
+  } catch (ex) {
+    toast(ex.message, true);
+  }
+  renderNav();
+  $("#login-view").hidden = true;
+  $("#app-view").hidden = false;
+  route();
+}
+
+$("#login-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  const err = $("#login-error");
+  err.hidden = true;
+  try {
+    const { token, user } = await api("/auth/login", {
+      method: "POST",
+      body: { username: form.username.value, password: form.password.value },
+    });
+    state.token = token;
+    localStorage.setItem("ccrow.token", token);
+    form.reset();
+    enterApp(user);
+  } catch (ex) {
+    err.textContent = ex.message;
+    err.hidden = false;
+  }
+});
+
+$("#logout").addEventListener("click", logout);
+
+$("#change-password").addEventListener("click", () =>
+  openDialog({
+    title: "Change password",
+    body: `<label>Current password <input name="currentPassword" type="password" autocomplete="current-password" required /></label>
+           <label>New password <input name="newPassword" type="password" minlength="6" autocomplete="new-password" required /></label>`,
+    onSubmit: async (form) => {
+      await api("/auth/password", { method: "POST", body: { currentPassword: form.currentPassword.value, newPassword: form.newPassword.value } });
+      toast("Password changed");
+    },
+  })
+);
+
+// Small reusable pieces for list pages.
+function tableHtml(columns, rows, { empty = "Nothing here yet.", rowAttrs = () => "", totals } = {}) {
+  const cell = (c, r) => {
+    const v = r[c[0]];
+    switch (c[2]) {
+      case "num": return `<td class="num">${fmtNum(v)}</td>`;
+      case "money": return `<td class="num">${v == null ? "" : fmtMoney(v)}</td>`;
+      case "money4": return `<td class="num">${v == null ? "" : fmtMoney(v, 4)}</td>`;
+      case "date": return `<td>${fmtDate(v)}</td>`;
+      case "datetime": return `<td>${fmtDateTime(v)}</td>`;
+      case "html": return `<td>${v ?? ""}</td>`;
+      default: return `<td>${esc(c[3] ? c[3](v, r) : v)}</td>`;
+    }
+  };
+  if (!rows.length) return `<div class="table-wrap"><p class="empty">${esc(empty)}</p></div>`;
+  return `<div class="table-wrap"><table>
+    <thead><tr>${columns.map((c) => `<th class="${["num", "money", "money4"].includes(c[2]) ? "num" : ""}">${esc(c[1])}</th>`).join("")}</tr></thead>
+    <tbody>${rows.map((r) => `<tr ${rowAttrs(r)}>${columns.map((c) => cell(c, r)).join("")}</tr>`).join("")}</tbody>
+    ${totals ? `<tfoot><tr>${columns.map((c, i) => (c[0] in totals ? `<td class="num"><strong>${["money", "money4"].includes(c[2]) ? fmtMoney(totals[c[0]]) : fmtNum(totals[c[0]])}</strong></td>` : `<td>${i === 0 ? "<strong>Total</strong>" : ""}</td>`)).join("")}</tr></tfoot>` : ""}
+  </table></div>`;
+}
+
+const badge = (text, cls = "") => `<span class="badge ${cls}">${esc(text)}</span>`;

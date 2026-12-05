@@ -1,10 +1,8 @@
 // Creates the tables and (optionally) the first admin account.
 // Usage: npm run db:setup
 //   Set ADMIN_USERNAME and ADMIN_PASSWORD in .env to create/update the admin user.
-const fs = require("fs");
-const path = require("path");
 const bcrypt = require("bcryptjs");
-const { pool } = require("../db");
+const { pool, migrate } = require("../db");
 
 async function main() {
   // An items table from an earlier version may hold duplicates (e.g. the import ran twice),
@@ -23,8 +21,7 @@ async function main() {
     }
   }
 
-  const schema = fs.readFileSync(path.join(__dirname, "..", "database", "schema.sql"), "utf8");
-  await pool.query(schema);
+  await migrate();
   console.log("Tables are ready.");
 
   const username = (process.env.ADMIN_USERNAME || "").trim().toLowerCase();

@@ -1,21 +1,35 @@
-# CCROW Inventory
+# Cheevit Cheeva café management system
 
-A small web app for tracking shop stock: ingredients, dairies, powders, packaging and anything else.
-Staff record stock coming in and going out from their phone or computer, and the app flags what is
-out of stock, running low or close to expiry.
+A web app for running the café: stock, suppliers, invoices and expenses, with a dashboard and reports.
+It grew out of the CCROW inventory app and keeps all of its data. It is being built in stages from the
+*Cheevit Cheeva Café Management System Specification*.
 
-- **Stock list** grouped by category, with search and filters (out of stock, low stock, expiring).
-- **Dashboard tiles** with counts of items that need attention. Tap a tile to filter.
-- **Stock in / used / wasted** with an optional note. Every change is written to a **history log**
-  with who made it and when.
-- **Add, edit and delete items** (name, category, unit, quantity, low-stock level, expiry date).
-- **Backup**: export all items to a JSON file and import it again (matching items are updated).
-- **Logins** with two roles. *Staff* can record stock in/out. *Admins* can also edit items,
-  import backups and manage users.
-- Works on phones, and follows the device's light/dark setting.
+**Stage 1 (this version)**
 
-Built with Node.js, Express and PostgreSQL. It runs against [Supabase](https://supabase.com)
-or any other Postgres database.
+- **Roles**: Owner/Admin, Outlet manager, Storekeeper, Finance, HR, Cashier, Kitchen/Barista (plus older "staff").
+  Kitchen and cashier accounts never see costs, invoices or finance. Switched-off accounts are locked out at once.
+- **Stock**: SKU/barcode, item type, storage location, supplier, purchase unit and conversion (e.g. 1 carton = 20 blocks),
+  reorder/max levels, batch, expiry, allergen/handling notes. Weighted-average cost and stock value in RM.
+  Stock out by type (used, issued to a department, staff meal, sampling…) and waste by reason (spoilage, breakage,
+  expired, prep loss…). Items are archived, never deleted. Every change is an entry in the stock ledger.
+- **Stock counts**: full or by category/area, blind counting, variance in units and RM, manager approval posts
+  adjustments to the ledger.
+- **Suppliers**: directory with terms, delivery days, tax numbers, bank details (finance/owner only), spend and balance.
+- **Invoices & expenses**: take a photo or upload PDFs/images (several pages or a whole batch). Text is read in the
+  browser (OCR) and fills in supplier, invoice number, dates, totals, tax and lines, highlighted for checking next to
+  the scan. Lines are matched to stock items (and remembered per supplier). Duplicate detection, price-change flags,
+  review → approval → posting, optional stock receipt with cost update, payments (partial, method, proof),
+  receipts that are already paid, credit notes, voiding with stock reversal.
+- **Owner dashboard**, **15 reports** (stock on hand, valuation, ledger, low stock with reorder suggestions, expiry,
+  wastage, count variance, price history, invoice register, expenses by category, monthly expenses, supplier spend,
+  payables ageing, payments, tax summary, exceptions) with print/PDF and CSV for Excel.
+- **Audit log** of logins, edits, approvals, payments and settings changes. **Settings** for business name,
+  thresholds, expense categories and departments.
+
+Coming next: purchase orders & goods received, POS & recipes, staff & Malaysian payroll, operations & Employee of the Month.
+
+Database updates run automatically when the server starts (`database/migrations/`). They only add tables and
+columns, so existing data is kept.
 
 ## Requirements
 
@@ -75,7 +89,10 @@ It never deletes data.
 server.js               Express app and REST API
 db.js                   Postgres connection pool
 public/                 The web app (index.html, app.js, styles.css)
-database/schema.sql     Tables: users, items, stock_movements
+database/schema.sql     Original tables
+database/migrations/    Additive upgrades, applied on start
+lib/ routes/            Server logic per area
+public/js/              One file per screen
 database/seed-items.sql Starting stock list
 scripts/                setup-db, seed-items, import-backup
 test/api.test.js        API tests

@@ -3,16 +3,17 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>CCROW Inventory</title>
+  <meta name="theme-color" content="#b4532a" />
+  <title>Cheevit Cheeva</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <!-- Login -->
   <section id="login-view" class="login" hidden>
     <form id="login-form" class="card login-card">
-      <h1>CCROW Inventory</h1>
-      <p class="muted">Sign in to manage stock</p>
-      <label>Username <input name="username" autocomplete="username" required /></label>
+      <h1 class="company-name">Cheevit Cheeva</h1>
+      <p class="muted">Café management · sign in</p>
+      <label>Username <input name="username" autocomplete="username" autocapitalize="none" required /></label>
       <label>Password <input name="password" type="password" autocomplete="current-password" required /></label>
       <p id="login-error" class="error" hidden></p>
       <button type="submit" class="btn primary">Sign in</button>
@@ -20,160 +21,35 @@
   </section>
 
   <!-- App -->
-  <div id="app-view" hidden>
-    <header class="topbar">
-      <strong class="brand">CCROW Inventory</strong>
-      <nav class="tabs" role="tablist">
-        <button class="tab active" data-tab="stock">Stock</button>
-        <button class="tab" data-tab="history">History</button>
-        <button class="tab admin-only" data-tab="users">Users</button>
-      </nav>
-      <div class="user-menu">
-        <span id="whoami" class="muted"></span>
-        <button id="change-password" class="btn ghost small">Password</button>
-        <button id="logout" class="btn ghost small">Log out</button>
+  <div id="app-view" class="shell" hidden>
+    <aside class="sidebar">
+      <div class="brand-row">
+        <strong class="brand company-name">Cheevit Cheeva</strong>
       </div>
-    </header>
-
-    <main>
-      <!-- Stock tab -->
-      <section id="tab-stock" class="tab-panel">
-        <div id="summary" class="summary"></div>
-
-        <div class="toolbar">
-          <input id="search" type="search" placeholder="Search items…" />
-          <select id="filter-cat"><option value="">All categories</option></select>
-          <select id="filter-status">
-            <option value="">All statuses</option>
-            <option value="attention">Needs attention</option>
-            <option value="out">Out of stock</option>
-            <option value="low">Low stock</option>
-            <option value="expiring">Expiring / expired</option>
-          </select>
-          <span class="spacer"></span>
-          <button id="export" class="btn ghost">Export</button>
-          <label class="btn ghost admin-only" id="import-label">Import<input id="import-file" type="file" accept="application/json,.json" hidden /></label>
-          <button id="add-item" class="btn primary admin-only">+ Add item</button>
+      <nav id="nav" class="nav"></nav>
+      <div class="user-box">
+        <div><strong id="whoami"></strong><br /><span id="whorole" class="muted"></span></div>
+        <div class="user-actions">
+          <button id="change-password" class="btn ghost small">Password</button>
+          <button id="logout" class="btn ghost small">Log out</button>
         </div>
-
-        <div class="table-wrap">
-          <table class="items">
-            <thead>
-              <tr>
-                <th>Item</th>
-                <th class="num">Qty</th>
-                <th class="num hide-sm">Min</th>
-                <th class="hide-sm">Expiry</th>
-                <th>Status</th>
-                <th class="actions-col"></th>
-              </tr>
-            </thead>
-            <tbody id="items-body"></tbody>
-          </table>
-          <p id="items-empty" class="empty" hidden>No items match.</p>
-        </div>
-      </section>
-
-      <!-- History tab -->
-      <section id="tab-history" class="tab-panel" hidden>
-        <div class="toolbar">
-          <h2>Stock history</h2>
-          <span class="spacer"></span>
-          <button id="refresh-history" class="btn ghost">Refresh</button>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr><th>When</th><th>Item</th><th class="num">Change</th><th class="num">After</th><th>Reason</th><th class="hide-sm">Note</th><th class="hide-sm">By</th></tr>
-            </thead>
-            <tbody id="history-body"></tbody>
-          </table>
-          <p id="history-empty" class="empty" hidden>No stock movements yet.</p>
-        </div>
-      </section>
-
-      <!-- Users tab -->
-      <section id="tab-users" class="tab-panel" hidden>
-        <div class="toolbar"><h2>Users</h2></div>
-        <form id="user-form" class="card inline-form">
-          <input name="username" placeholder="Username" required />
-          <input name="password" type="password" placeholder="Password (6+ chars)" minlength="6" required />
-          <select name="role"><option value="staff">Staff</option><option value="admin">Admin</option></select>
-          <button class="btn primary" type="submit">Add user</button>
-        </form>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Username</th><th>Role</th><th>Created</th><th></th></tr></thead>
-            <tbody id="users-body"></tbody>
-          </table>
-        </div>
-        <p class="muted small-print">Staff can record stock in/out. Admins can also add, edit and delete items, import backups and manage users.</p>
-      </section>
-    </main>
+      </div>
+    </aside>
+    <main id="main"></main>
   </div>
 
-  <!-- Item editor -->
-  <dialog id="item-dialog">
-    <form id="item-form" method="dialog" class="dialog-form">
-      <h2 id="item-dialog-title">Add item</h2>
-      <label>Name <input name="name" required maxlength="120" /></label>
-      <label>Category <input name="cat" list="cat-list" required maxlength="60" /></label>
-      <datalist id="cat-list"></datalist>
-      <div class="row">
-        <label>Quantity <input name="qty" type="number" min="0" step="0.01" value="0" required /></label>
-        <label>Unit <input name="unit" value="pcs" maxlength="20" /></label>
-      </div>
-      <div class="row">
-        <label>Low-stock level <input name="min" type="number" min="0" step="0.01" value="5" required /></label>
-        <label>Expiry date <input name="exp" type="date" /></label>
-      </div>
-      <p class="error" hidden></p>
-      <div class="dialog-actions">
-        <button type="button" class="btn danger ghost" id="delete-item" hidden>Delete</button>
-        <span class="spacer"></span>
-        <button type="button" class="btn ghost" data-close>Cancel</button>
-        <button type="submit" class="btn primary">Save</button>
-      </div>
-    </form>
-  </dialog>
-
-  <!-- Stock in / out -->
-  <dialog id="adjust-dialog">
-    <form id="adjust-form" method="dialog" class="dialog-form">
-      <h2 id="adjust-title">Update stock</h2>
-      <p id="adjust-current" class="muted"></p>
-      <div class="segmented">
-        <label><input type="radio" name="reason" value="in" checked /> Stock in</label>
-        <label><input type="radio" name="reason" value="out" /> Used / sold</label>
-        <label><input type="radio" name="reason" value="waste" /> Wasted</label>
-      </div>
-      <label>Amount <input name="amount" type="number" min="0.01" step="0.01" required /></label>
-      <label>Note (optional) <input name="note" maxlength="200" placeholder="e.g. supplier delivery" /></label>
-      <p class="error" hidden></p>
-      <div class="dialog-actions">
-        <span class="spacer"></span>
-        <button type="button" class="btn ghost" data-close>Cancel</button>
-        <button type="submit" class="btn primary">Save</button>
-      </div>
-    </form>
-  </dialog>
-
-  <!-- Change password -->
-  <dialog id="password-dialog">
-    <form id="password-form" method="dialog" class="dialog-form">
-      <h2>Change password</h2>
-      <label>Current password <input name="currentPassword" type="password" autocomplete="current-password" required /></label>
-      <label>New password <input name="newPassword" type="password" minlength="6" autocomplete="new-password" required /></label>
-      <p class="error" hidden></p>
-      <div class="dialog-actions">
-        <span class="spacer"></span>
-        <button type="button" class="btn ghost" data-close>Cancel</button>
-        <button type="submit" class="btn primary">Save</button>
-      </div>
-    </form>
-  </dialog>
-
+  <dialog id="dialog"><div id="dialog-body"></div></dialog>
   <div id="toast" class="toast" hidden></div>
-  <script src="app.js"></script>
+
+  <script src="js/core.js"></script>
+  <script src="js/dashboard.js"></script>
+  <script src="js/stock.js"></script>
+  <script src="js/counts.js"></script>
+  <script src="js/suppliers.js"></script>
+  <script src="js/ocr.js"></script>
+  <script src="js/invoices.js"></script>
+  <script src="js/reports.js"></script>
+  <script src="js/admin.js"></script>
+  <script src="js/start.js"></script>
 </body>
 </html>
