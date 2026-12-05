@@ -31,6 +31,8 @@ registerView("dashboard", {
         ${tile(d.pos_to_approve, "Purchase orders to approve", "#/purchasing/orders", d.pos_to_approve ? "warn" : "")}
         ${tile(d.deliveries_to_approve, "Deliveries to approve", "#/purchasing/deliveries", d.deliveries_to_approve ? "warn" : "")}
         ${tile(d.pos_late, `Late deliveries (${d.pos_open} open orders)`, "#/reports/open_orders", d.pos_late ? "bad" : "")}
+        ${tile(d.leave_to_approve, "Leave to approve", "#/staff/leave", d.leave_to_approve ? "warn" : "")}
+        ${tile(d.attendance_to_approve, "Attendance to approve", "#/staff/attendance", d.attendance_to_approve ? "warn" : "")}
       </div>
       <h2 class="section">This month</h2>
       <div class="summary">

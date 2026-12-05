@@ -524,3 +524,171 @@ test("menu, versioned recipes, costing and prep batches", async () => {
   const report = await call("GET", "/reports/menu_costing", { token: adminToken });
   assert.equal(report.status, 200);
 });
+
+// ---------- stage 4: staff and payroll ----------
+
+test("statutory calculations follow the official bands", async () => {
+  const P = require("../lib/payroll");
+  const t = await P.tablesOn(pool, "2026-12-31");
+  const cit = { citizenship: "citizen", epf_extra_pct: 0, socso_24h: true };
+  assert.deepEqual([P.epf(1700, cit, 30, t.epf).ee, P.epf(1700, cit, 30, t.epf).er], [187, 221]);
+  assert.deepEqual([P.epf(1690, cit, 30, t.epf).ee, P.epf(1690, cit, 30, t.epf).er], [187, 221], "same RM20 band");
+  assert.deepEqual([P.epf(5000, cit, 30, t.epf).ee, P.epf(5000, cit, 30, t.epf).er], [550, 650]);
+  assert.deepEqual([P.epf(6000, cit, 30, t.epf).ee, P.epf(6000, cit, 30, t.epf).er], [660, 720]);
+  assert.deepEqual([P.epf(1700, cit, 61, t.epf).ee, P.epf(1700, cit, 61, t.epf).er], [0, 68]);
+  assert.deepEqual([P.epf(1700, { citizenship: "foreign" }, 30, t.epf).ee, P.epf(1700, { citizenship: "foreign" }, 30, t.epf).er], [34, 34]);
+  const s = P.socso(4000, cit, 30, "2026-12-31", t.socso);
+  assert.deepEqual([s.ee, s.er], [19.75, 69.15]);
+  const top = P.socso(8000, cit, 30, "2026-12-31", t.socso);
+  assert.deepEqual([top.ee, top.er, top.lindung], [29.75, 104.15, 44.65]);
+  assert.equal(P.socso(8000, cit, 30, "2026-05-31", t.socso).lindung, 0, "24-hour scheme starts June 2026");
+  assert.equal(P.socso(3000, cit, 62, "2026-12-31", t.socso).ee, 0, "60+ is employment injury only");
+  const e = P.eis(8000, cit, 30, t.eis);
+  assert.deepEqual([e.ee, e.er], [11.9, 11.9]);
+  assert.equal(P.eis(3000, { citizenship: "foreign" }, 30, t.eis).ee, 0);
+  const single = { tax_marital: "single", tax_children: 0 };
+  const p = P.pcb({ month: 1, prior: { y: 0, k: 0, x: 0, z: 0 }, y1: 5000, k1: 550 }, single, t.pcb);
+  assert.equal(p.amount, 110, "RM5,000 single in January");
+  assert.equal(P.pcb({ month: 1, prior: { y: 0, k: 0, x: 0, z: 0 }, y1: 2500, k1: 275 }, single, t.pcb).amount, 0, "under the tax threshold");
+});
+
+test("staff, roster, clock in/out, leave and a full payroll month", async () => {
+  // A staff login linked to an employee record.
+  await call("POST", "/users", { token: adminToken, body: { username: "siti", password: "pass123", role: "kitchen", full_name: "Siti" } });
+  const users = (await call("GET", "/users", { token: adminToken })).data;
+  const sitiUser = users.find((u) => u.username === "siti");
+  const created = await call("POST", "/employees", {
+    token: adminToken,
+    body: {
+      full_name: "Siti Aminah", user_id: sitiUser.id, ic_no: "900101-10-1234", dob: "1990-01-01", citizenship: "citizen", job_title: "Barista", department: "Bar",
+      start_date: "2026-01-01", pay_basis: "monthly", basic_pay: 3000, fixed_allowances: [{ name: "Meal allowance", amount: 100 }],
+      bank_name: "Maybank", bank_account: "1234567890", epf_no: "EPF1", socso_no: "SOC1",
+    },
+  });
+  assert.equal(created.status, 201);
+  const emp = created.data;
+  assert.equal(emp.emp_no, "E001");
+  // Kitchen staff can't open staff records; HR fields hidden from managers.
+  const sitiToken = await login("siti", "pass123");
+  assert.equal((await call("GET", "/employees", { token: sitiToken })).status, 403);
+
+  // Salary change is recorded as an event.
+  await call("PUT", `/employees/${emp.id}`, { token: adminToken, body: { basic_pay: 3200, effective_date: "2026-11-01", change_note: "Annual raise" } });
+  const full = (await call("GET", `/employees/${emp.id}`, { token: adminToken })).data;
+  assert.ok(full.events.some((e) => e.kind === "salary" && e.details.basic_pay.to === 3200));
+  assert.equal(full.leave.find((l) => l.code === "AL").entitled, 8);
+
+  // Public holiday, roster, PIN.
+  await call("POST", "/holidays", { token: adminToken, body: { day: "2026-12-25", name: "Christmas" } });
+  const sh = await call("POST", "/shifts", { token: adminToken, body: { employee_id: emp.id, day: "2026-12-03", start_time: "09:00", end_time: "18:00", break_mins: 60 } });
+  assert.equal(sh.status, 201);
+  const copied = await call("POST", "/shifts/copy-week", { token: adminToken, body: { from: "2026-11-30", to: "2026-12-07" } });
+  assert.equal(copied.data.copied, 1);
+  const roster = (await call("GET", "/shifts?from=2026-12-07&to=2026-12-13", { token: adminToken })).data;
+  assert.equal(roster.shifts.length, 1);
+  assert.equal(roster.shifts[0].start_time, "09:00");
+
+  // Kiosk clock-in needs the right PIN.
+  assert.equal((await call("POST", "/kiosk/clock", { token: adminToken, body: { employee_id: emp.id, pin: "1234" } })).status, 400);
+  await call("POST", `/employees/${emp.id}/pin`, { token: adminToken, body: { pin: "1234" } });
+  assert.equal((await call("POST", "/kiosk/clock", { token: adminToken, body: { employee_id: emp.id, pin: "9999" } })).status, 401);
+  const kin = await call("POST", "/kiosk/clock", { token: adminToken, body: { employee_id: emp.id, pin: "1234" } });
+  assert.equal(kin.data.action, "in");
+  const self = await call("POST", "/me/clock", { token: sitiToken });
+  assert.equal(self.data.action, "out", "second punch clocks out");
+
+  // Manager records December days: 2 hours overtime, a public holiday worked.
+  const a1 = await call("POST", "/attendance", { token: adminToken, body: { employee_id: emp.id, day: "2026-12-03", in_time: "09:20", out_time: "21:00", break_mins: 60 } });
+  assert.equal(a1.status, 201);
+  assert.equal(a1.data.worked_hours, 10.67);
+  assert.equal(a1.data.late_mins, 20);
+  assert.equal(a1.data.ot_hours, 2.67);
+  const a2 = await call("POST", "/attendance", { token: adminToken, body: { employee_id: emp.id, day: "2026-12-25", in_time: "09:00", out_time: "18:00", break_mins: 60, day_type: "public_holiday" } });
+  const ap = await call("POST", "/attendance/approve", { token: adminToken, body: { ids: [a1.data.id, a2.data.id] } });
+  assert.equal(ap.data.updated, 2);
+
+  // Staff asks for a correction on their own record.
+  const mine = (await call("GET", "/me", { token: sitiToken })).data;
+  assert.equal(mine.linked, true);
+  const rec = mine.attendance.find((a) => a.id === kin.data.id);
+  assert.equal((await call("POST", `/me/attendance/${rec.id}/correction`, { token: sitiToken, body: { out_time: "18:00", reason: "Forgot" } })).status, 200);
+
+  // Leave: one unpaid day approved, annual leave over the balance refused.
+  const types = (await call("GET", "/leave-types", { token: sitiToken })).data;
+  const ul = types.find((t) => t.code === "UL");
+  const al = types.find((t) => t.code === "AL");
+  const lr = await call("POST", "/me/leave", { token: sitiToken, body: { leave_type_id: ul.id, start_date: "2026-12-10", end_date: "2026-12-10", reason: "Family" } });
+  assert.equal(lr.status, 201);
+  assert.equal(lr.data.days, 1);
+  assert.equal((await call("POST", `/leave-requests/${lr.data.id}/decide`, { token: sitiToken, body: { decision: "approve" } })).status, 403);
+  assert.equal((await call("POST", `/leave-requests/${lr.data.id}/decide`, { token: adminToken, body: { decision: "approve" } })).data.status, "approved");
+  const big = await call("POST", "/me/leave", { token: sitiToken, body: { leave_type_id: al.id, start_date: "2026-12-14", end_date: "2026-12-24" } });
+  const refuse = await call("POST", `/leave-requests/${big.data.id}/decide`, { token: adminToken, body: { decision: "approve" } });
+  assert.equal(refuse.status, 400);
+  assert.match(refuse.data.error, /left/);
+  await call("POST", `/leave-requests/${big.data.id}/cancel`, { token: sitiToken });
+
+  // Payroll for December.
+  const run = await call("POST", "/payroll-runs", { token: adminToken, body: { period: "2026-12", pay_date: "2026-12-31" } });
+  assert.equal(run.status, 201);
+  let detail = (await call("GET", `/payroll-runs/${run.data.id}`, { token: adminToken })).data;
+  const row = detail.payslips.find((p) => p.employee_id === emp.id);
+  let slip = (await call("GET", `/payslips/${row.id}`, { token: adminToken })).data;
+  const line = (code) => slip.lines.find((l) => l.code === code);
+  assert.equal(line("basic").amount, 3200);
+  const daily = 3200 / 26, hourly = daily / 8;
+  assert.equal(line("unpaid_leave").amount, -Math.round(daily * 100) / 100);
+  assert.equal(line("overtime").amount, Math.round(2.67 * hourly * 1.5 * 100) / 100);
+  assert.equal(line("public_holiday").amount, Math.round(daily * 2 * 100) / 100);
+  assert.equal(line("allowance").amount, 100);
+  const epfWage = 3200 + 100 - Math.round(daily * 100) / 100;
+  assert.equal(slip.epf_wage, Math.round(epfWage * 100) / 100, "overtime isn't EPF wages");
+  assert.equal(slip.epf_ee, Math.ceil((Math.ceil(epfWage / 20) * 20 * 11) / 100));
+  assert.ok(slip.socso_24h_ee > 0);
+  assert.equal(slip.net, Math.round((slip.gross - slip.epf_ee - slip.socso_ee - slip.socso_24h_ee - slip.eis_ee - slip.pcb - slip.zakat - slip.other_deductions) * 100) / 100);
+  assert.ok(slip.checks.some((c) => c.includes("not approved")), "the kiosk record is still pending");
+  assert.ok(slip.checks.some((c) => c.includes("tax number")) || slip.pcb === 0);
+
+  // Add a bonus and an advance recovery; bonus is taxed as additional pay.
+  slip = (await call("PUT", `/payslips/${row.id}`, { token: adminToken, body: { lines: [{ code: "bonus", amount: 1000 }, { code: "advance", amount: 200 }] } })).data;
+  assert.equal(line("bonus").amount, 1000);
+  assert.equal(slip.other_deductions, 200);
+  assert.ok(slip.calc.pcb_yt === 1000);
+  const withOverride = (await call("PUT", `/payslips/${row.id}`, { token: adminToken, body: { lines: [{ code: "bonus", amount: 1000 }, { code: "advance", amount: 200 }], overrides: { pcb: 55 } } })).data;
+  assert.equal(withOverride.pcb, 55);
+  assert.ok(withOverride.checks.some((c) => c.includes("by hand")));
+
+  // Staff can't see a payslip until the payroll is locked; approve then lock.
+  assert.equal((await call("GET", "/me/payslips", { token: sitiToken })).data.length, 0);
+  assert.equal((await call("POST", `/payroll-runs/${run.data.id}/status`, { token: adminToken, body: { status: "locked" } })).status, 400);
+  assert.equal((await call("POST", `/payroll-runs/${run.data.id}/status`, { token: adminToken, body: { status: "approved" } })).data.status, "approved");
+  assert.equal((await call("PUT", `/payslips/${row.id}`, { token: adminToken, body: { lines: [] } })).status, 400, "approved payroll can't be edited");
+  assert.equal((await call("POST", `/payroll-runs/${run.data.id}/status`, { token: adminToken, body: { status: "locked" } })).data.status, "locked");
+  const myslips = (await call("GET", "/me/payslips", { token: sitiToken })).data;
+  assert.equal(myslips.length, 1);
+  const myslip = (await call("GET", `/me/payslips/${myslips[0].id}`, { token: sitiToken })).data;
+  assert.equal(myslip.net, withOverride.net);
+  assert.equal(myslip.overrides, undefined);
+  assert.equal(myslip.ytd.gross, withOverride.gross);
+  // Paid attendance can no longer be changed.
+  assert.equal((await call("PUT", `/attendance/${a1.data.id}`, { token: adminToken, body: { out_time: "20:00" } })).status, 400);
+
+  for (const kind of ["bank", "epf", "socso", "pcb", "journal"]) {
+    const res = await fetch(`${base}/payroll-runs/${run.data.id}/export/${kind}`, { headers: { Authorization: `Bearer ${adminToken}` } });
+    assert.equal(res.status, 200, kind);
+    const body = await res.text();
+    assert.ok(body.includes(kind === "journal" ? "Net salaries payable" : "Siti"), kind);
+  }
+  for (const key of ["payroll_summary", "labour_cost", "statutory_summary", "overtime_analysis", "payroll_variance", "annual_remuneration", "attendance_exceptions", "leave_taken"]) {
+    const r = await call("GET", `/reports/${key}?from=2026-01-01&to=2026-12-31`, { token: adminToken });
+    assert.equal(r.status, 200, key);
+  }
+  // Statutory tables: a new version is added, never overwritten.
+  const tables = (await call("GET", "/statutory-tables", { token: adminToken })).data;
+  const eis = tables.find((t) => t.kind === "eis");
+  const nv = await call("POST", "/statutory-tables", { token: adminToken, body: { kind: "eis", effective_from: "2027-01-01", data: { ...eis.data, ceiling: 7000 }, source: "test" } });
+  assert.equal(nv.status, 201);
+  assert.equal((await call("POST", "/statutory-tables", { token: adminToken, body: { kind: "eis", effective_from: "2027-01-01", data: "{bad" } })).status, 400);
+  assert.equal((await call("GET", "/statutory-tables", { token: adminToken })).data.filter((t) => t.kind === "eis").length, 2);
+  assert.equal((await call("POST", "/statutory-tables", { token: sitiToken, body: { kind: "eis" } })).status, 403);
+});

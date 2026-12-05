@@ -35,6 +35,18 @@ async function api(path, { method = "GET", body, raw, headers = {}, blob = false
 }
 
 const blobCache = new Map();
+async function openHrFile(id) {
+  const url = URL.createObjectURL(await api(`/hr-files/${id}`, { blob: true }));
+  window.open(url, "_blank");
+}
+async function uploadHrFile(file, { employeeId, kind } = {}) {
+  const q = new URLSearchParams({ ...(employeeId ? { employee_id: employeeId } : {}), kind: kind || "other" });
+  return api(`/hr-files?${q}`, {
+    method: "POST",
+    raw: file,
+    headers: { "Content-Type": file.type || "application/octet-stream", "X-Filename": encodeURIComponent(file.name || "upload") },
+  });
+}
 async function documentUrl(id) {
   if (!blobCache.has(id)) blobCache.set(id, URL.createObjectURL(await api(`/documents/${id}`, { blob: true })));
   return blobCache.get(id);
@@ -188,7 +200,7 @@ function registerView(name, def) {
 
 function visible(name) {
   const v = views[name];
-  return v && (!v.perm || [].concat(v.perm).some(can));
+  return v && (!v.perm || (typeof v.perm === "function" ? v.perm() : [].concat(v.perm).some(can)));
 }
 
 function renderNav() {

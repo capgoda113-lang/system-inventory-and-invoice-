@@ -96,6 +96,14 @@ const EDITABLE = {
   invoice_price_variance_pct: (v) => Math.max(0, Number(v) || 0),
   expense_categories: (v) => (Array.isArray(v) ? v.map(text).filter(Boolean) : undefined),
   departments: (v) => (Array.isArray(v) ? v.map(text).filter(Boolean) : undefined),
+  company_address: (v) => text(v),
+  employer_epf_no: (v) => text(v),
+  employer_socso_no: (v) => text(v),
+  employer_tax_no: (v) => text(v),
+  min_wage_monthly: (v) => Math.max(0, Number(v) || 0),
+  min_wage_hourly: (v) => Math.max(0, Number(v) || 0),
+  max_ot_hours_month: (v) => Math.max(0, Number(v) || 104),
+  late_grace_mins: (v) => Math.max(0, Math.round(Number(v) || 0)),
 };
 
 router.put("/settings", requirePerm("settings.edit"), async (req, res) => {
@@ -193,7 +201,9 @@ router.get("/dashboard", requirePerm("dashboard.view"), async (req, res) => {
     `SELECT (SELECT count(*)::int FROM purchase_orders WHERE status = 'submitted') AS pos_to_approve,
             (SELECT count(*)::int FROM purchase_orders WHERE status IN ('approved','sent','partial')) AS pos_open,
             (SELECT count(*)::int FROM purchase_orders WHERE status IN ('approved','sent','partial') AND expected_date < current_date) AS pos_late,
-            (SELECT count(*)::int FROM goods_receipts WHERE status = 'pending_approval') AS deliveries_to_approve`
+            (SELECT count(*)::int FROM goods_receipts WHERE status = 'pending_approval') AS deliveries_to_approve,
+            (SELECT count(*)::int FROM leave_requests WHERE status = 'pending') AS leave_to_approve,
+            (SELECT count(*)::int FROM attendance WHERE status = 'pending') AS attendance_to_approve`
   );
   const { rows: monthly } = await pool.query(
     `SELECT to_char(m, 'YYYY-MM') AS month,
@@ -628,5 +638,7 @@ router.get("/reports/:name", async (req, res) => {
   const out = await r.run(params);
   res.json({ key: req.params.name, title: r.title, dated: !!r.dated, ...(r.dated ? params : {}), ...out });
 });
+
+require("./payroll").addReports(REPORTS);
 
 module.exports = router;
