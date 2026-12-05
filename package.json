@@ -1,0 +1,29 @@
+{
+  "name": "ccrow-inventory",
+  "version": "1.0.0",
+  "description": "Stock inventory web app for CCROW: track items, stock in/out, low stock and expiry.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "db:setup": "node scripts/setup-db.js",
+    "db:seed": "node scripts/seed-items.js",
+    "import": "node scripts/import-backup.js",
+    "test": "node --test test/api.test.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.2.1",
+    "jsonwebtoken": "^9.0.3",
+    "pg": "^8.23.1"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=18"
+  }
+}
