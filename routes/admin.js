@@ -104,6 +104,17 @@ const EDITABLE = {
   min_wage_hourly: (v) => Math.max(0, Number(v) || 0),
   max_ot_hours_month: (v) => Math.max(0, Number(v) || 104),
   late_grace_mins: (v) => Math.max(0, Math.round(Number(v) || 0)),
+  eotm_weights: (v) => {
+    if (!v || typeof v !== "object") return undefined;
+    const out = {};
+    for (const k of ["attendance", "service", "teamwork", "quality", "productivity", "initiative", "manager"]) out[k] = Math.max(0, Number(v[k]) || 0);
+    return Object.values(out).some((x) => x > 0) ? out : undefined;
+  },
+  eotm_min_service_days: (v) => Math.max(0, Math.round(Number(v) || 0)),
+  loyalty_points_per_rm: (v) => Math.max(0, Number(v) || 0),
+  loyalty_referral_bonus: (v) => Math.max(0, Math.round(Number(v) || 0)),
+  loyalty_birthday_bonus: (v) => Math.max(0, Math.round(Number(v) || 0)),
+  loyalty_tiers: (v) => (Array.isArray(v) ? v.map((t) => ({ name: text(t.name), min: Math.max(0, Number(t.min) || 0) })).filter((t) => t.name) : undefined),
 };
 
 router.put("/settings", requirePerm("settings.edit"), async (req, res) => {
@@ -205,6 +216,7 @@ router.get("/dashboard", requirePerm("dashboard.view"), async (req, res) => {
             (SELECT count(*)::int FROM leave_requests WHERE status = 'pending') AS leave_to_approve,
             (SELECT count(*)::int FROM attendance WHERE status = 'pending') AS attendance_to_approve`
   );
+  const ops = await require("./ops").opsAlerts();
   const { rows: monthly } = await pool.query(
     `SELECT to_char(m, 'YYYY-MM') AS month,
        COALESCE((SELECT sum(CASE WHEN kind = 'credit_note' THEN -total ELSE total END) FROM invoices
@@ -214,7 +226,7 @@ router.get("/dashboard", requirePerm("dashboard.view"), async (req, res) => {
      ORDER BY m`,
     [WASTE_REASONS]
   );
-  res.json({ ...stock, ...waste, ...inv, ...counts, ...purchasing, top_waste: topWaste, expenses_by_category: byCat, monthly, expiry_warning_days: EXPIRY_WARNING_DAYS });
+  res.json({ ...stock, ...waste, ...inv, ...counts, ...purchasing, ...ops, top_waste: topWaste, expenses_by_category: byCat, monthly, expiry_warning_days: EXPIRY_WARNING_DAYS });
 });
 
 // ---------- reports ----------
@@ -640,5 +652,61 @@ router.get("/reports/:name", async (req, res) => {
 });
 
 require("./payroll").addReports(REPORTS);
+require("./loyalty").addReports(REPORTS);
+require("./eotm").addReports(REPORTS);
+REPORTS.operations_log = {
+  title: "Checklists, temperatures and maintenance",
+  perm: "ops.manage",
+  dated: true,
+  async run({ from, to }) {
+    const { rows } = await pool.query(
+      `SELECT d::date AS day,
+         (SELECT count(*)::int FROM checklist_runs r WHERE r.day = d::date AND r.status IN ('done','verified')) AS checklists_done,
+         (SELECT count(*)::int FROM checklist_runs r WHERE r.day = d::date AND r.status = 'verified') AS checked_by_manager,
+         (SELECT count(*)::int FROM temp_logs t WHERE (t.logged_at AT TIME ZONE 'Asia/Kuala_Lumpur')::date = d::date) AS temp_readings,
+         (SELECT count(*)::int FROM temp_logs t WHERE (t.logged_at AT TIME ZONE 'Asia/Kuala_Lumpur')::date = d::date AND NOT t.in_range) AS temp_out_of_range,
+         (SELECT count(*)::int FROM maintenance_logs m WHERE m.reported_at::date = d::date AND m.kind = 'breakdown') AS breakdowns,
+         (SELECT count(*)::int FROM incidents i WHERE i.occurred_at::date = d::date) AS incidents
+       FROM generate_series($1::date, $2::date, '1 day') d ORDER BY 1 DESC`,
+      [from, to]
+    );
+    return {
+      columns: [["day", "Date", "date"], ["checklists_done", "Checklists done", "num"], ["checked_by_manager", "Checked by manager", "num"], ["temp_readings", "Temperature readings", "num"],
+        ["temp_out_of_range", "Out of range", "num"], ["breakdowns", "Breakdowns", "num"], ["incidents", "Incidents", "num"]],
+      rows,
+    };
+  },
+};
+REPORTS.maintenance_costs = {
+  title: "Equipment repairs and downtime",
+  perm: "ops.manage",
+  dated: true,
+  async run({ from, to }) {
+    const { rows } = await pool.query(
+      `SELECT e.name, e.location, count(m.id)::int AS jobs, count(m.id) FILTER (WHERE m.kind = 'breakdown')::int AS breakdowns,
+              coalesce(sum(m.downtime_hours), 0)::float AS downtime_hours, coalesce(sum(m.cost), 0)::float AS cost
+       FROM equipment e JOIN maintenance_logs m ON m.equipment_id = e.id WHERE m.reported_at::date BETWEEN $1 AND $2
+       GROUP BY e.id ORDER BY cost DESC`,
+      [from, to]
+    );
+    return {
+      columns: [["name", "Equipment"], ["location", "Location"], ["jobs", "Jobs", "num"], ["breakdowns", "Breakdowns", "num"], ["downtime_hours", "Downtime (hours)", "num"], ["cost", "Cost", "money"]],
+      rows,
+      totals: { cost: round2(rows.reduce((s, r) => s + r.cost, 0)), downtime_hours: round2(rows.reduce((s, r) => s + r.downtime_hours, 0)) },
+    };
+  },
+};
+REPORTS.training_matrix = {
+  title: "Training records",
+  perm: "hr.view",
+  async run() {
+    const { rows } = await pool.query(
+      `SELECT e.full_name AS name, e.department, t.skill, t.completed_on, t.expires_on,
+              CASE WHEN t.expires_on < current_date THEN 'Expired' WHEN t.expires_on < current_date + 30 THEN 'Expires soon' ELSE '' END AS flag
+       FROM training_records t JOIN employees e ON e.id = t.employee_id WHERE e.status = 'active' ORDER BY e.full_name, t.skill`
+    );
+    return { columns: [["name", "Staff"], ["department", "Department"], ["skill", "Training"], ["completed_on", "Done", "date"], ["expires_on", "Expires", "date"], ["flag", ""]], rows };
+  },
+};
 
 module.exports = router;

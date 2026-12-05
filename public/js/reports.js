@@ -29,7 +29,7 @@ registerView("reports", {
       const qs = meta.dated ? `?from=${$("#r-from").value}&to=${$("#r-to").value}` : "";
       data = await api(`/reports/${key}${qs}`);
       $("#r-body").innerHTML = (meta.dated ? `<p class="muted">${fmtDate(data.from)} – ${fmtDate(data.to)} · ${data.rows.length} rows</p>` : `<p class="muted">${data.rows.length} rows</p>`) +
-        tableHtml(data.columns, data.rows, { empty: "Nothing to show for this period.", totals: data.totals });
+        tableHtml(data.columns, data.rows, { empty: "Nothing to show for this period.", totals: data.totals }) + (data.note ? `<p class="muted">${esc(data.note)}</p>` : "");
     };
     $("#r-from")?.addEventListener("change", load);
     $("#r-to")?.addEventListener("change", load);

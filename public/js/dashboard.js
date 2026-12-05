@@ -33,6 +33,12 @@ registerView("dashboard", {
         ${tile(d.pos_late, `Late deliveries (${d.pos_open} open orders)`, "#/reports/open_orders", d.pos_late ? "bad" : "")}
         ${tile(d.leave_to_approve, "Leave to approve", "#/staff/leave", d.leave_to_approve ? "warn" : "")}
         ${tile(d.attendance_to_approve, "Attendance to approve", "#/staff/attendance", d.attendance_to_approve ? "warn" : "")}
+        ${tile(`${d.checklists_done}/${d.checklists_due}`, "Today's checklists done", "#/ops/today", d.checklists_done < d.checklists_due ? "warn" : "")}
+        ${tile(d.temp_alerts, "Temperature problems (7 days)", "#/ops/temps", d.temp_alerts ? "bad" : "")}
+        ${tile(d.service_due, `Equipment service due (${d.broken} broken)`, "#/ops/equipment", d.broken ? "bad" : d.service_due ? "warn" : "")}
+        ${tile(d.open_incidents, "Open incidents", "#/ops/incidents", d.open_incidents ? "warn" : "")}
+        ${tile(d.open_complaints, "Open customer complaints", "#/customers/feedback", d.open_complaints ? "bad" : "")}
+        ${tile(d.missing_clockouts, "Missing clock-outs", "#/staff/attendance", d.missing_clockouts ? "warn" : "")}
       </div>
       <h2 class="section">This month</h2>
       <div class="summary">

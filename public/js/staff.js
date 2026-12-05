@@ -128,6 +128,7 @@ async function employeePage(main, id) {
         { empty: "Nothing recorded yet." }
       )}${edit ? `<button class="btn ghost small" id="add-event">Add a note</button>` : ""}</div>
     </div>
+    <div id="emp-training"></div>
     ${can("hr.files") ? `<h2 class="section">Files (contract, IC / permit, certificates)</h2>
       ${tableHtml([["link", "File", "html"], ["kindtxt", "Kind"], ["uploaded_by", "Added by"], ["created_at", "Added", "date"]],
         e.documents.map((d) => ({ ...d, link: `<a href="#" data-file="${d.id}">${esc(d.filename)}</a>`, kindtxt: label(d.doc_kind) })), { empty: "No files yet." })}
@@ -190,6 +191,7 @@ async function employeePage(main, id) {
       },
     })
   );
+  if (id && $("#emp-training")) trainingSection($("#emp-training"), e);
   $$("[data-file]").forEach((a) => a.addEventListener("click", (ev) => (ev.preventDefault(), openHrFile(a.dataset.file).catch((x) => toast(x.message, true)))));
   $("#file-in")?.addEventListener("change", async (ev) => {
     const file = ev.target.files[0];
@@ -410,4 +412,33 @@ async function setupTab(body) {
     });
   $$("[data-lt]", body).forEach((b) => b.addEventListener("click", () => ltDialog(types.find((t) => t.id === Number(b.dataset.lt)))));
   $("#new-lt")?.addEventListener("click", () => ltDialog(null));
+}
+
+async function trainingSection(el, e) {
+  const rows = (await api("/training").catch(() => [])).filter((t) => t.employee_id === e.id);
+  const edit = can("training.edit");
+  el.innerHTML = `<h2 class="section">Training and certificates</h2>
+    ${tableHtml([["skill", "Training"], ["completed_on", "Done", "date"], ["exp", "Expires", "html"], ["note", "Note"], ["recorded_by", "By"], ["act", "", "html"]],
+      rows.map((t) => ({ ...t, exp: !t.expires_on ? "" : t.expires_on < today() ? badge(`Expired ${fmtDate(t.expires_on)}`, "bad") : fmtDate(t.expires_on),
+        act: edit ? `<button class="btn ghost small danger" data-del-tr="${t.id}">Remove</button>` : "" })),
+      { empty: "No training recorded yet." })}
+    ${edit ? `<button class="btn ghost small" id="add-training">Add training</button>` : ""}`;
+  $("#add-training", el)?.addEventListener("click", () =>
+    openDialog({
+      title: `Training for ${e.preferred_name || e.full_name}`,
+      body: `<label>Training <input name="skill" required list="skill-list" placeholder="e.g. Food handler course, Barista level 1" />
+          <datalist id="skill-list">${["Food handler course (Kursus Pengendali Makanan)", "Typhoid vaccination", "Barista", "Cash handling", "Fire safety", "First aid", "Opening / closing SOP"].map((x) => `<option value="${x}">`).join("")}</datalist></label>
+        <div class="row">${field("completed_on", "Date done", today(), 'type="date"')}${field("expires_on", "Expires (if any)", "", 'type="date"')}</div>
+        ${field("note", "Note", "")}`,
+      onSubmit: async (f) => {
+        await api("/training", { method: "POST", body: { employee_id: e.id, skill: f.skill.value, completed_on: f.completed_on.value, expires_on: f.expires_on.value, note: f.note.value } });
+        trainingSection(el, e);
+      },
+    })
+  );
+  $$("[data-del-tr]", el).forEach((b) => b.addEventListener("click", async () => {
+    if (!(await confirmDialog("Remove this training record?", "This can't be undone.", { okLabel: "Remove" }))) return;
+    await api(`/training/${b.dataset.delTr}`, { method: "DELETE" });
+    trainingSection(el, e);
+  }));
 }

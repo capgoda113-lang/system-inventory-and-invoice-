@@ -144,6 +144,18 @@ registerView("settings", {
           <label>Overtime limit per month (hours) <input name="max_ot_hours_month" type="number" min="0" step="1" value="${s.max_ot_hours_month ?? 104}" /></label>
           <label>Minutes late before it counts <input name="late_grace_mins" type="number" min="0" step="1" value="${s.late_grace_mins ?? 5}" /></label>
         </div>
+        <h2 class="section">Employee of the Month</h2>
+        <p class="muted">How much each category counts (the app works out the share, so they don't have to add up to 100).</p>
+        <div class="row">${[["attendance", "Attendance"], ["service", "Customer service"], ["teamwork", "Teamwork"], ["quality", "Quality & SOP"], ["productivity", "Productivity"], ["initiative", "Initiative"], ["manager", "Manager review"]]
+          .map(([k, l]) => `<label>${l} <input name="w_${k}" type="number" min="0" step="1" value="${s.eotm_weights?.[k] ?? 0}" /></label>`).join("")}</div>
+        <label>New starters need this many days to win <input name="eotm_min_service_days" type="number" min="0" step="1" value="${s.eotm_min_service_days ?? 30}" /></label>
+        <h2 class="section">Customer loyalty</h2>
+        <div class="row">
+          <label>Points per RM1 spent <input name="loyalty_points_per_rm" type="number" min="0" step="0.1" value="${s.loyalty_points_per_rm ?? 1}" /></label>
+          <label>Referral bonus (points, to both) <input name="loyalty_referral_bonus" type="number" min="0" step="1" value="${s.loyalty_referral_bonus ?? 50}" /></label>
+          <label>Birthday bonus (points) <input name="loyalty_birthday_bonus" type="number" min="0" step="1" value="${s.loyalty_birthday_bonus ?? 100}" /></label>
+        </div>
+        <label>Tiers, one per line as "Name: points earned in total" <textarea name="loyalty_tiers" rows="3">${esc((s.loyalty_tiers || []).map((t) => `${t.name}: ${t.min}`).join("\n"))}</textarea></label>
         <label>Expense categories (one per line) <textarea name="expense_categories" rows="8">${esc((s.expense_categories || []).join("\n"))}</textarea></label>
         <label>Departments for stock issues (one per line) <textarea name="departments" rows="4">${esc((s.departments || []).join("\n"))}</textarea></label>
         <p class="error" hidden></p>
@@ -172,6 +184,12 @@ registerView("settings", {
             late_grace_mins: f.late_grace_mins.value,
             expense_categories: f.expense_categories.value.split("\n"),
             departments: f.departments.value.split("\n"),
+            eotm_weights: Object.fromEntries(["attendance", "service", "teamwork", "quality", "productivity", "initiative", "manager"].map((k) => [k, f[`w_${k}`].value])),
+            eotm_min_service_days: f.eotm_min_service_days.value,
+            loyalty_points_per_rm: f.loyalty_points_per_rm.value,
+            loyalty_referral_bonus: f.loyalty_referral_bonus.value,
+            loyalty_birthday_bonus: f.loyalty_birthday_bonus.value,
+            loyalty_tiers: f.loyalty_tiers.value.split("\n").map((l) => l.split(":")).filter((p) => p[0].trim()).map(([name, min]) => ({ name: name.trim(), min: Number(min) || 0 })),
           },
         });
         state.meta.categories = state.settings.expense_categories;

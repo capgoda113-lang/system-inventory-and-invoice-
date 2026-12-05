@@ -19,7 +19,7 @@ if (!JWT_SECRET || JWT_SECRET.length < 16) {
 
 const app = express();
 app.use(cors());
-const RAW_UPLOADS = ["/api/documents", "/api/hr-files"];
+const RAW_UPLOADS = ["/api/documents", "/api/hr-files", "/api/ops-files"];
 app.use((req, res, next) => (RAW_UPLOADS.includes(req.path) && req.method === "POST" ? next() : express.json({ limit: "5mb" })(req, res, next)));
 app.use(express.static(path.join(__dirname, "public")));
 
@@ -134,6 +134,9 @@ app.use("/api", require("./routes/purchasing").router);
 app.use("/api", require("./routes/menu"));
 app.use("/api", require("./routes/hr"));
 app.use("/api", require("./routes/payroll"));
+app.use("/api", require("./routes/ops"));
+app.use("/api", require("./routes/loyalty"));
+app.use("/api", require("./routes/eotm"));
 app.use("/api", require("./routes/admin"));
 
 // ---------- fallbacks ----------
