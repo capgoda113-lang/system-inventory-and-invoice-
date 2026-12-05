@@ -19,7 +19,8 @@ if (!JWT_SECRET || JWT_SECRET.length < 16) {
 
 const app = express();
 app.use(cors());
-app.use((req, res, next) => (req.path === "/api/documents" && req.method === "POST" ? next() : express.json({ limit: "5mb" })(req, res, next)));
+const RAW_UPLOADS = ["/api/documents", "/api/hr-files"];
+app.use((req, res, next) => (RAW_UPLOADS.includes(req.path) && req.method === "POST" ? next() : express.json({ limit: "5mb" })(req, res, next)));
 app.use(express.static(path.join(__dirname, "public")));
 
 // OCR and PDF libraries are served from this app, so invoice scanning needs no outside CDN.
@@ -101,11 +102,13 @@ app.post("/api/auth/login", async (req, res) => {
   if (user.active === false) throw new HttpError(401, "This account has been switched off. Ask the owner.");
   await pool.query("UPDATE users SET last_login_at = now() WHERE id = $1", [user.id]);
   await pool.query("INSERT INTO audit_log (user_id, username, action) VALUES ($1, $2, 'login')", [user.id, user.username]);
-  res.json({ token: signToken(user), user: publicUser(user) });
+  const emp = await pool.query("SELECT id FROM employees WHERE user_id = $1", [user.id]).catch(() => ({ rows: [] }));
+  res.json({ token: signToken(user), user: { ...publicUser(user), employee_id: emp.rows[0]?.id ?? null } });
 });
 
-app.get("/api/auth/me", requireAuth, (req, res) => {
-  res.json({ user: publicUser(req.user) });
+app.get("/api/auth/me", requireAuth, async (req, res) => {
+  const { rows } = await pool.query("SELECT id FROM employees WHERE user_id = $1", [req.user.sub]).catch(() => ({ rows: [] }));
+  res.json({ user: { ...publicUser(req.user), employee_id: rows[0]?.id ?? null } });
 });
 
 app.post("/api/auth/password", requireAuth, async (req, res) => {
@@ -129,6 +132,8 @@ app.use("/api", require("./routes/suppliers"));
 app.use("/api", require("./routes/invoices"));
 app.use("/api", require("./routes/purchasing").router);
 app.use("/api", require("./routes/menu"));
+app.use("/api", require("./routes/hr"));
+app.use("/api", require("./routes/payroll"));
 app.use("/api", require("./routes/admin"));
 
 // ---------- fallbacks ----------

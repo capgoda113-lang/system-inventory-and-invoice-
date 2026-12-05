@@ -49,7 +49,25 @@ It grew out of the CCROW inventory app and keeps all of its data. It is being bu
   Menu costing report with print/CSV.
 - **Prep batches**: "Make a batch" takes the ingredients out of stock and adds the prep item at its real cost.
 
-Coming next: staff & Malaysian payroll, then operations & Employee of the Month.
+**Stage 4: staff and Malaysian payroll**
+
+- **Staff records**: personal and job details, employment type, pay basis (monthly, daily, hourly), fixed allowances, bank,
+  EPF/SOCSO/tax numbers and tax profile (TP1 reliefs, TP3 previous employer, zakat). Salary, job and contract changes are
+  kept as dated history. Restricted files (contract, IC/permit, certificates, MCs). Bank and pay are hidden from managers.
+- **Roster**: weekly grid by staff and day, leave and public holidays shown, copy last week, print.
+- **Clock in/out**: on "My work" (own login) or on a shared counter tablet with a PIN. Lateness, early leaving, hours and
+  overtime are worked out against the roster. Managers fix missed punches, handle correction requests and approve days.
+- **Leave**: Employment Act minimum entitlements by years of service (editable), annual leave pro-rated in the first year,
+  balances and adjustments, requests from staff with MC upload, approval, cancellation.
+- **Payroll**: monthly run from salary, approved attendance (overtime 1.5x, rest day and public holiday rates) and unpaid
+  leave, plus bonuses, commission, allowances and deductions. EPF (Third Schedule bands, by citizenship and age), SOCSO
+  (incl. 24-hour protection from June 2026), EIS and PCB (LHDN computerised formula with year-to-date figures). Checks
+  for missing details, minimum wage, overtime limit and big changes. Draft → approve → lock; payslips (print/PDF) for
+  staff once locked; bank, EPF, SOCSO/EIS, PCB and journal CSVs; payroll reports.
+- **Rates** are versioned tables with start dates (Payroll → Rates), not fixed in the code. Check them against the
+  official KWSP, PERKESO and LHDN tables before the first real payroll, and every year.
+
+Coming next: operations & Employee of the Month.
 
 Database updates run automatically when the server starts (`database/migrations/`). They only add tables and
 columns, so existing data is kept.

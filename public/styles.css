@@ -324,3 +324,41 @@ details summary { cursor: pointer; font-weight: 600; }
   th, td { padding: 4px 6px; font-size: 11px; }
 }
 a.btn, a.chip { text-decoration: none; }
+
+/* ---------- stage 4: staff, roster, payroll ---------- */
+.row { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); align-items: end; }
+.filters { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; margin-bottom: 12px; }
+.filters label { max-width: 220px; }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+@media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+tr.clickable { cursor: pointer; }
+tr.clickable:hover td { background: var(--bg); }
+.emp-form fieldset { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px 14px; margin: 0 0 14px; display: grid; gap: 10px; }
+.emp-form fieldset[disabled] { opacity: .85; }
+.emp-form legend { font-weight: 600; padding: 0 6px; }
+.sub-head { font-weight: 600; font-size: .9rem; margin-top: 4px; }
+.roster { border-collapse: collapse; width: 100%; }
+.roster th, .roster td { border: 1px solid var(--border); vertical-align: top; padding: 6px; min-width: 110px; }
+.roster td.emp { min-width: 150px; }
+.roster th.ph { background: var(--warn-bg); }
+.roster td.cell { cursor: pointer; }
+.roster td.cell:hover { background: var(--bg); }
+.shift-chip { display: block; background: var(--ok-bg); border-radius: 6px; padding: 3px 6px; margin-bottom: 4px; font-size: .85rem; }
+.leave-chip { display: block; background: var(--warn-bg); color: var(--warn); border-radius: 6px; padding: 3px 6px; margin-bottom: 4px; font-size: .8rem; }
+.kiosk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+.kiosk-btn { font-size: 1.1rem; padding: 22px 12px; border-radius: 14px; border: 2px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; text-align: center; }
+.kiosk-btn.in { border-color: var(--ok); background: var(--ok-bg); }
+.kiosk-btn small { display: block; color: var(--muted); font-size: .8rem; margin-top: 6px; }
+.clock-big { font-size: 1.3rem; padding: 18px 28px; }
+.payslip { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 20px 24px; max-width: 860px; }
+.payslip h2 { margin: 0 0 4px; }
+.payslip .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 24px; font-size: .9rem; margin: 12px 0; }
+.payslip .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.payslip table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.payslip td { padding: 4px 0; border-bottom: 1px dashed var(--border); }
+.payslip td.num { text-align: right; }
+.payslip .net { font-size: 1.3rem; font-weight: 700; text-align: right; margin-top: 14px; }
+.payslip .small-print { color: var(--muted); }
+.calc-notes li { margin-bottom: 4px; }
+pre.json { white-space: pre-wrap; font-size: .8rem; background: var(--bg); padding: 8px; border-radius: 8px; max-height: 300px; overflow: auto; }
+@media print { .payslip { border: 0; padding: 0; max-width: none; } }

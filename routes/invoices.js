@@ -43,7 +43,7 @@ router.post(
 );
 
 router.get("/documents/:id", requirePerm("invoices.view"), async (req, res) => {
-  const { rows } = await pool.query("SELECT filename, mime, data FROM documents WHERE id = $1", [idParam(req.params.id)]);
+  const { rows } = await pool.query("SELECT filename, mime, data FROM documents WHERE id = $1 AND employee_id IS NULL", [idParam(req.params.id)]);
   if (!rows.length) throw new HttpError(404, "File not found");
   res.set("Content-Type", rows[0].mime);
   res.set("Content-Disposition", `inline; filename="${encodeURIComponent(rows[0].filename)}"`);

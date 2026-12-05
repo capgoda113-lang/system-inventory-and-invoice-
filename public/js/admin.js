@@ -131,6 +131,19 @@ registerView("settings", {
         <div class="row">
           <label>Target food cost (% of selling price) <input name="target_food_cost_pct" type="number" min="1" max="100" step="1" value="${s.target_food_cost_pct ?? 30}" /></label>
         </div>
+        <h2 class="section">Staff and payroll</h2>
+        <label>Business address (shown on payslips) <input name="company_address" value="${esc(s.company_address || "")}" /></label>
+        <div class="row">
+          <label>Employer EPF no <input name="employer_epf_no" value="${esc(s.employer_epf_no || "")}" /></label>
+          <label>Employer SOCSO no <input name="employer_socso_no" value="${esc(s.employer_socso_no || "")}" /></label>
+          <label>Employer tax no (E number) <input name="employer_tax_no" value="${esc(s.employer_tax_no || "")}" /></label>
+        </div>
+        <div class="row">
+          <label>Minimum wage per month (RM) <input name="min_wage_monthly" type="number" min="0" step="0.01" value="${s.min_wage_monthly ?? 1700}" /></label>
+          <label>Minimum wage per hour (RM) <input name="min_wage_hourly" type="number" min="0" step="0.01" value="${s.min_wage_hourly ?? 8.72}" /></label>
+          <label>Overtime limit per month (hours) <input name="max_ot_hours_month" type="number" min="0" step="1" value="${s.max_ot_hours_month ?? 104}" /></label>
+          <label>Minutes late before it counts <input name="late_grace_mins" type="number" min="0" step="1" value="${s.late_grace_mins ?? 5}" /></label>
+        </div>
         <label>Expense categories (one per line) <textarea name="expense_categories" rows="8">${esc((s.expense_categories || []).join("\n"))}</textarea></label>
         <label>Departments for stock issues (one per line) <textarea name="departments" rows="4">${esc((s.departments || []).join("\n"))}</textarea></label>
         <p class="error" hidden></p>
@@ -149,6 +162,14 @@ registerView("settings", {
             po_approval_limit: f.po_approval_limit.value,
             grn_price_variance_pct: f.grn_price_variance_pct.value,
             target_food_cost_pct: f.target_food_cost_pct.value,
+            company_address: f.company_address.value,
+            employer_epf_no: f.employer_epf_no.value,
+            employer_socso_no: f.employer_socso_no.value,
+            employer_tax_no: f.employer_tax_no.value,
+            min_wage_monthly: f.min_wage_monthly.value,
+            min_wage_hourly: f.min_wage_hourly.value,
+            max_ot_hours_month: f.max_ot_hours_month.value,
+            late_grace_mins: f.late_grace_mins.value,
             expense_categories: f.expense_categories.value.split("\n"),
             departments: f.departments.value.split("\n"),
           },
