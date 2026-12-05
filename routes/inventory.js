@@ -8,7 +8,7 @@ const { moveStock, ALL_REASONS, IN_REASONS, WASTE_REASONS, ITEM_COLUMNS } = requ
 
 const router = express.Router();
 const EXPIRY_WARNING_DAYS = Number(process.env.EXPIRY_WARNING_DAYS) || 14;
-const ITEM_TYPES = ["ingredient", "beverage", "packaging", "cleaning", "stationery", "equipment", "resale"];
+const ITEM_TYPES = ["ingredient", "beverage", "packaging", "cleaning", "stationery", "equipment", "resale", "prep"];
 const COST_FIELDS = ["last_cost", "avg_cost"];
 
 function hideCosts(req, row) {
@@ -176,7 +176,7 @@ router.post("/items/:id/adjust", requirePerm("stock.move"), async (req, res) => 
   const change = parseNumber(b.change, "change", { required: true, allowNegative: true });
   if (change === 0) throw new HttpError(400, "change cannot be zero");
   let reason = ALL_REASONS.includes(b.reason) ? b.reason : change > 0 ? "in" : "out";
-  if (["initial", "count", "invoice"].includes(reason)) reason = change > 0 ? "in" : "out";
+  if (["initial", "count", "invoice", "sale"].includes(reason)) reason = change > 0 ? "in" : "out";
   if (IN_REASONS.includes(reason) && change < 0) throw new HttpError(400, "Stock in must be a positive amount");
   if (!IN_REASONS.includes(reason) && reason !== "correction" && reason !== "adjust" && change > 0) {
     throw new HttpError(400, "Stock out must be a negative amount");
