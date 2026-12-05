@@ -128,6 +128,9 @@ registerView("settings", {
           <label>Purchase orders above this need a manager (RM) <input name="po_approval_limit" type="number" min="0" step="1" value="${s.po_approval_limit ?? 500}" /></label>
           <label>Deliveries: price change needing approval (%) <input name="grn_price_variance_pct" type="number" min="0" step="1" value="${s.grn_price_variance_pct ?? 10}" /></label>
         </div>
+        <div class="row">
+          <label>Target food cost (% of selling price) <input name="target_food_cost_pct" type="number" min="1" max="100" step="1" value="${s.target_food_cost_pct ?? 30}" /></label>
+        </div>
         <label>Expense categories (one per line) <textarea name="expense_categories" rows="8">${esc((s.expense_categories || []).join("\n"))}</textarea></label>
         <label>Departments for stock issues (one per line) <textarea name="departments" rows="4">${esc((s.departments || []).join("\n"))}</textarea></label>
         <p class="error" hidden></p>
@@ -145,6 +148,7 @@ registerView("settings", {
             invoice_price_variance_pct: f.invoice_price_variance_pct.value,
             po_approval_limit: f.po_approval_limit.value,
             grn_price_variance_pct: f.grn_price_variance_pct.value,
+            target_food_cost_pct: f.target_food_cost_pct.value,
             expense_categories: f.expense_categories.value.split("\n"),
             departments: f.departments.value.split("\n"),
           },

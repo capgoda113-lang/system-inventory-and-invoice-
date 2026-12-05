@@ -294,12 +294,13 @@ function tableHtml(columns, rows, { empty = "Nothing here yet.", rowAttrs = () =
       case "date": return `<td>${fmtDate(v)}</td>`;
       case "datetime": return `<td>${fmtDateTime(v)}</td>`;
       case "html": return `<td>${v ?? ""}</td>`;
+      case "numhtml": return `<td class="num">${v ?? ""}</td>`;
       default: return `<td>${esc(c[3] ? c[3](v, r) : v)}</td>`;
     }
   };
   if (!rows.length) return `<div class="table-wrap"><p class="empty">${esc(empty)}</p></div>`;
   return `<div class="table-wrap"><table>
-    <thead><tr>${columns.map((c) => `<th class="${["num", "money", "money4"].includes(c[2]) ? "num" : ""}">${esc(c[1])}</th>`).join("")}</tr></thead>
+    <thead><tr>${columns.map((c) => `<th class="${["num", "numhtml", "money", "money4"].includes(c[2]) ? "num" : ""}">${esc(c[1])}</th>`).join("")}</tr></thead>
     <tbody>${rows.map((r) => `<tr ${rowAttrs(r)}>${columns.map((c) => cell(c, r)).join("")}</tr>`).join("")}</tbody>
     ${totals ? `<tfoot><tr>${columns.map((c, i) => (c[0] in totals ? `<td class="num"><strong>${["money", "money4"].includes(c[2]) ? fmtMoney(totals[c[0]]) : fmtNum(totals[c[0]])}</strong></td>` : `<td>${i === 0 ? "<strong>Total</strong>" : ""}</td>`)).join("")}</tr></tfoot>` : ""}
   </table></div>`;

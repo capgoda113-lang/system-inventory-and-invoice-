@@ -128,7 +128,7 @@ app.use("/api", require("./routes/inventory"));
 app.use("/api", require("./routes/suppliers"));
 app.use("/api", require("./routes/invoices"));
 app.use("/api", require("./routes/purchasing").router);
-app.use("/api", require("./routes/pos").router);
+app.use("/api", require("./routes/menu"));
 app.use("/api", require("./routes/admin"));
 
 // ---------- fallbacks ----------

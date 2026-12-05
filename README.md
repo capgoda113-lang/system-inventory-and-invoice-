@@ -39,7 +39,17 @@ It grew out of the CCROW inventory app and keeps all of its data. It is being bu
   received (quantity and price). Stock already added by a delivery is never added again by the invoice.
 - **Supplier scores** (on time, complete, rejected, price kept) and reports for open orders, deliveries and supplier performance.
 
-Coming next: POS & recipes, staff & Malaysian payroll, operations & Employee of the Month.
+**Stage 3: menu, recipes and costing** (no POS: sales do not take stock out automatically)
+
+- **Menu** with categories, prices, availability and seasonal items.
+- **Recipes** for menu items and for prep items (syrups, sauces, cooked toppings), with waste % per ingredient,
+  yield, portion note and method. Saving a change adds a new version with a start date; old versions are kept.
+- **Costing**: cost per serving from the ingredients' average cost, food cost %, margin, a suggested price at the
+  target food cost % (Settings), and flags when an item is above target or its ingredients have gone up in price.
+  Menu costing report with print/CSV.
+- **Prep batches**: "Make a batch" takes the ingredients out of stock and adds the prep item at its real cost.
+
+Coming next: staff & Malaysian payroll, then operations & Employee of the Month.
 
 Database updates run automatically when the server starts (`database/migrations/`). They only add tables and
 columns, so existing data is kept.

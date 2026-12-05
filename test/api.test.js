@@ -460,3 +460,67 @@ test("supplier scorecard and purchasing reports", async () => {
   const d = (await call("GET", "/dashboard", { token: adminToken })).data;
   assert.equal(d.deliveries_to_approve, 0);
 });
+
+test("menu, versioned recipes, costing and prep batches", async () => {
+  const mk = async (name, unit, cost, qty) =>
+    (await call("POST", "/items", { token: adminToken, body: { name, unit, cat: "Test recipes", avg_cost: cost, qty } })).data;
+  const sugar = await mk("Recipe sugar", "g", 0.01, 5000);
+  const pandan = await mk("Recipe pandan", "g", 0.05, 1000);
+  const milk = await mk("Recipe milk", "ml", 0.006, 10000);
+
+  // Prep item: pandan syrup, 1 batch = 1000 ml from 500 g sugar + 100 g pandan (10% trimmed away).
+  const syrup = (await call("POST", "/items", { token: adminToken, body: { name: "Pandan syrup", unit: "ml", cat: "Prep", item_type: "prep" } })).data;
+  assert.equal(syrup.item_type, "prep");
+  const pr = await call("POST", `/recipes/prep/${syrup.id}`, {
+    token: adminToken, body: { yield_qty: 1000, lines: [{ item_id: sugar.id, qty: 500 }, { item_id: pandan.id, qty: 90, waste_pct: 10 }] },
+  });
+  assert.equal(pr.status, 201);
+  const self = await call("POST", `/recipes/prep/${syrup.id}`, { token: adminToken, body: { lines: [{ item_id: syrup.id, qty: 1 }] } });
+  assert.equal(self.status, 400);
+
+  const made = await call("POST", `/prep/${syrup.id}/produce`, { token: adminToken, body: { batches: 2 } });
+  assert.equal(made.status, 200);
+  assert.equal(made.data.qty, 2000);
+  assert.ok(Math.abs(made.data.avg_cost - 0.01) < 1e-6, `(500*0.01 + 100*0.05) / 1000, got ${made.data.avg_cost}`);
+  const items = (await call("GET", "/items", { token: adminToken })).data;
+  assert.equal(items.find((i) => i.id === sugar.id).qty, 4000);
+  assert.equal(items.find((i) => i.id === pandan.id).qty, 800);
+  const tooMuch = await call("POST", `/prep/${syrup.id}/produce`, { token: adminToken, body: { batches: 100 } });
+  assert.equal(tooMuch.status, 400);
+
+  // Menu item using the prep item.
+  const cat = (await call("POST", "/menu/categories", { token: adminToken, body: { name: "Drinks" } })).data;
+  const dup = await call("POST", "/menu/categories", { token: adminToken, body: { name: "drinks" } });
+  assert.equal(dup.status, 409);
+  const latte = (await call("POST", "/menu/items", { token: adminToken, body: { name: "Pandan latte", price: 3, category_id: cat.id } })).data;
+  await call("POST", `/recipes/menu/${latte.id}`, { token: adminToken, body: { lines: [{ item_id: milk.id, qty: 200 }, { item_id: syrup.id, qty: 30 }] } });
+  let menu = (await call("GET", "/menu", { token: adminToken })).data;
+  let row = menu.items.find((m) => m.id === latte.id);
+  assert.equal(row.cost, 1.5, "200*0.006 + 30*0.01");
+  assert.equal(row.cost_pct, 50);
+  assert.equal(row.margin, 1.5);
+  assert.equal(row.recommended_price, 5, "at the default 30% target");
+  assert.equal(row.over_target, true);
+
+  // New version replaces the old one; history kept.
+  await call("POST", `/recipes/menu/${latte.id}`, { token: adminToken, body: { lines: [{ item_id: milk.id, qty: 100 }] } });
+  const rec = (await call("GET", `/recipes/menu/${latte.id}`, { token: adminToken })).data;
+  assert.equal(rec.current.version, 2);
+  assert.equal(rec.versions.length, 2);
+  menu = (await call("GET", "/menu", { token: adminToken })).data;
+  row = menu.items.find((m) => m.id === latte.id);
+  assert.equal(row.cost, 0.6);
+  assert.equal(row.over_target, false);
+
+  const used = (await call("GET", `/items/${syrup.id}/used-in`, { token: adminToken })).data;
+  assert.equal(used.length, 1, "listed once, even with two recipe versions");
+
+  // Staff can't see menu costs or edit recipes.
+  const staffMenu = await call("GET", "/menu", { token: staffToken });
+  if (staffMenu.status === 200) assert.equal(staffMenu.data.items[0].cost, undefined);
+  const staffEdit = await call("POST", `/recipes/menu/${latte.id}`, { token: staffToken, body: { lines: [{ item_id: milk.id, qty: 1 }] } });
+  assert.equal(staffEdit.status, 403);
+
+  const report = await call("GET", "/reports/menu_costing", { token: adminToken });
+  assert.equal(report.status, 200);
+});
