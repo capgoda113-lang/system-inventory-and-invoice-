@@ -26,7 +26,20 @@ It grew out of the CCROW inventory app and keeps all of its data. It is being bu
 - **Audit log** of logins, edits, approvals, payments and settings changes. **Settings** for business name,
   thresholds, expense categories and departments.
 
-Coming next: purchase orders & goods received, POS & recipes, staff & Malaysian payroll, operations & Employee of the Month.
+**Stage 2: purchasing**
+
+- **Reorder suggestions** from low-stock levels, the last 30 days of use, supplier lead times and what is already on order;
+  tick and create one draft purchase order per supplier.
+- **Purchase orders**: draft → approval (orders above a set amount need a manager) → sent → part received → completed,
+  cancel or close, printable PO for the supplier.
+- **Deliveries (goods received notes)**: receive against a PO or without one, partial deliveries stay on order,
+  rejected/damaged goods with reasons, batch and expiry, substitutions, photo of the delivery order. Unusual deliveries
+  (no PO, more than ordered, price change, substitution) wait for a manager before stock is added.
+- **Invoice matching**: an invoice with a PO number is linked to the order and compared with what was ordered and
+  received (quantity and price). Stock already added by a delivery is never added again by the invoice.
+- **Supplier scores** (on time, complete, rejected, price kept) and reports for open orders, deliveries and supplier performance.
+
+Coming next: POS & recipes, staff & Malaysian payroll, operations & Employee of the Month.
 
 Database updates run automatically when the server starts (`database/migrations/`). They only add tables and
 columns, so existing data is kept.

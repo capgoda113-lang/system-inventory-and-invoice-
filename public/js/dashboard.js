@@ -28,6 +28,9 @@ registerView("dashboard", {
         ${tile(d.out_of_stock, "Out of stock", "#/stock", d.out_of_stock ? "bad" : "")}
         ${tile(d.low_stock, "Low stock", "#/reports/low_stock", d.low_stock ? "warn" : "")}
         ${tile(d.counts_to_approve, "Stock counts to approve", "#/counts", d.counts_to_approve ? "warn" : "")}
+        ${tile(d.pos_to_approve, "Purchase orders to approve", "#/purchasing/orders", d.pos_to_approve ? "warn" : "")}
+        ${tile(d.deliveries_to_approve, "Deliveries to approve", "#/purchasing/deliveries", d.deliveries_to_approve ? "warn" : "")}
+        ${tile(d.pos_late, `Late deliveries (${d.pos_open} open orders)`, "#/reports/open_orders", d.pos_late ? "bad" : "")}
       </div>
       <h2 class="section">This month</h2>
       <div class="summary">

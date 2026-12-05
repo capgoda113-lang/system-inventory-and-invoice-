@@ -3,8 +3,8 @@
 
 const ROLE_HELP = {
   admin: "Everything, including users, settings and the audit log.",
-  manager: "Stock, counts approval, invoices approval, suppliers, reports.",
-  storekeeper: "Stock in/out, items, counts, suppliers, invoice entry.",
+  manager: "Stock, counts approval, purchase orders and deliveries approval, invoices approval, suppliers, reports.",
+  storekeeper: "Stock in/out, items, counts, suppliers, purchase orders, receiving deliveries, invoice entry.",
   finance: "Invoices, approvals, payments, suppliers (incl. bank), reports.",
   hr: "Stock in/out for now. Staff & payroll screens come in a later stage.",
   cashier: "Stock in/out only.",
@@ -124,6 +124,10 @@ registerView("settings", {
           <label>Stock count: flag differences worth more than (RM) <input name="count_variance_value_limit" type="number" min="0" step="1" value="${s.count_variance_value_limit ?? 50}" /></label>
           <label>Invoices: flag price changes bigger than (%) <input name="invoice_price_variance_pct" type="number" min="0" step="1" value="${s.invoice_price_variance_pct ?? 10}" /></label>
         </div>
+        <div class="row">
+          <label>Purchase orders above this need a manager (RM) <input name="po_approval_limit" type="number" min="0" step="1" value="${s.po_approval_limit ?? 500}" /></label>
+          <label>Deliveries: price change needing approval (%) <input name="grn_price_variance_pct" type="number" min="0" step="1" value="${s.grn_price_variance_pct ?? 10}" /></label>
+        </div>
         <label>Expense categories (one per line) <textarea name="expense_categories" rows="8">${esc((s.expense_categories || []).join("\n"))}</textarea></label>
         <label>Departments for stock issues (one per line) <textarea name="departments" rows="4">${esc((s.departments || []).join("\n"))}</textarea></label>
         <p class="error" hidden></p>
@@ -139,6 +143,8 @@ registerView("settings", {
             company_name: f.company_name.value,
             count_variance_value_limit: f.count_variance_value_limit.value,
             invoice_price_variance_pct: f.invoice_price_variance_pct.value,
+            po_approval_limit: f.po_approval_limit.value,
+            grn_price_variance_pct: f.grn_price_variance_pct.value,
             expense_categories: f.expense_categories.value.split("\n"),
             departments: f.departments.value.split("\n"),
           },

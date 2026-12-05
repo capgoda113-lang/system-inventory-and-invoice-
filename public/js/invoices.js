@@ -296,7 +296,7 @@ async function loadInvoiceReview(main, id) {
           <label>Due date ${ocrTag("due_date")}<input type="date" name="due_date" value="${esc(v.due_date || "")}" ${dis}${ocrInfo("due_date")} placeholder="from supplier terms" /></label>
         </div>
         <div class="row3">
-          <label>PO reference ${ocrTag("po_ref")}<input name="po_ref" value="${esc(v.po_ref || "")}" ${dis}${ocrInfo("po_ref")} /></label>
+          <label>PO reference ${ocrTag("po_ref")}<input name="po_ref" value="${esc(v.po_ref || "")}" ${dis}${ocrInfo("po_ref")} placeholder="e.g. PO-202612-00001" /></label>
           <label>Accounting date <input type="date" name="accounting_date" value="${esc(v.accounting_date || "")}" ${dis} /></label>
           <label ${v.kind === "receipt" ? "" : "hidden"} id="paid-method">Paid by <select name="paid_method" ${dis}>${options(Object.entries(METHOD_LABELS), v.paid_method || "cash")}</select></label>
         </div>
@@ -315,6 +315,13 @@ async function loadInvoiceReview(main, id) {
         <label class="check"><input type="checkbox" name="receive_stock" ${v.receive_stock ? "checked" : ""} ${dis} /> Add the linked lines to stock when approved (leave off if the delivery was already received)</label>
         <label>Notes <textarea name="notes" rows="2" ${v.status === "void" ? "disabled" : ""}>${esc(v.notes || "")}</textarea></label>
 
+        ${v.matching ? `<div class="card match"><strong>Matched to ${can("purchasing.view") ? `<a href="#/purchasing/po/${v.po_id}">${esc(v.matching.po_no)}</a>` : esc(v.matching.po_no)}</strong>
+          ${v.matching.deliveries.length ? ` · received on ${esc(v.matching.deliveries.join(", "))}` : " · nothing received yet"}
+          <table><thead><tr><th>Item</th><th class="num">Ordered</th><th class="num">Received</th><th class="num">This invoice</th><th class="num">PO price</th><th class="num">Invoice price</th></tr></thead>
+          <tbody>${v.matching.lines.map((m) => `<tr><td>${esc(m.item)}</td><td class="num">${fmtNum(m.ordered)}</td><td class="num">${fmtNum(m.received)}</td>
+            <td class="num ${m.invoiced > (v.matching.deliveries.length ? m.received : m.ordered) + 0.001 ? "neg" : ""}">${fmtNum(m.invoiced)}</td>
+            <td class="num">${m.po_price != null ? fmtMoney(m.po_price, 4) : ""}</td><td class="num">${m.inv_price != null ? fmtMoney(m.inv_price, 4) : ""}</td></tr>`).join("")}</tbody></table>
+          <p class="muted small-print">Quantities in stock units.${v.stock_already_received ? " Stock was already added by the delivery, so this invoice only records the bill." : ""}</p></div>` : ""}
         ${v.checks.length && v.status !== "posted" && v.status !== "void" ? `<div class="checks"><strong>Before approving:</strong><ul>${v.checks.map((c) => `<li>${esc(c)}</li>`).join("")}</ul></div>` : ""}
         ${v.duplicates.length ? `<div class="checks bad"><strong>Possible duplicate:</strong><ul>${v.duplicates.map((d) => `<li><a href="#/invoices/${d.id}">#${d.id} ${esc(d.supplier_name || "")} ${esc(d.invoice_no || "")}</a> · ${fmtDate(d.invoice_date)} · ${fmtMoney(d.total)} · ${esc(invoiceStatusText(d.status))} — ${esc(d.why)}</li>`).join("")}</ul>
           ${can("invoices.approve") && ["review", "pending_approval"].includes(v.status) ? `<label class="check"><input type="checkbox" name="duplicate_ok" ${v.duplicate_ok ? "checked" : ""}/> I checked: this is NOT a duplicate</label>` : ""}</div>` : ""}

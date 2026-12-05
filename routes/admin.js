@@ -4,6 +4,7 @@ const bcrypt = require("bcryptjs");
 const { pool } = require("../db");
 const { HttpError, text, parseDate, round2, ROLES, can, requirePerm, audit, getSettings, idParam } = require("../lib/core");
 const { WASTE_REASONS } = require("../lib/stock");
+const { supplierScores } = require("./purchasing");
 
 const router = express.Router();
 const EXPIRY_WARNING_DAYS = Number(process.env.EXPIRY_WARNING_DAYS) || 14;
@@ -89,6 +90,8 @@ router.get("/settings", async (req, res) => {
 const EDITABLE = {
   company_name: (v) => text(v) || "Cheevit Cheeva",
   count_variance_value_limit: (v) => Math.max(0, Number(v) || 0),
+  po_approval_limit: (v) => Math.max(0, Number(v) || 0),
+  grn_price_variance_pct: (v) => Math.max(0, Number(v) || 0),
   invoice_price_variance_pct: (v) => Math.max(0, Number(v) || 0),
   expense_categories: (v) => (Array.isArray(v) ? v.map(text).filter(Boolean) : undefined),
   departments: (v) => (Array.isArray(v) ? v.map(text).filter(Boolean) : undefined),
@@ -185,6 +188,12 @@ router.get("/dashboard", requirePerm("dashboard.view"), async (req, res) => {
      GROUP BY 1 ORDER BY 2 DESC`
   );
   const counts = await one("SELECT count(*) FILTER (WHERE status = 'submitted')::int AS counts_to_approve, count(*) FILTER (WHERE status = 'open')::int AS counts_open FROM stock_counts");
+  const purchasing = await one(
+    `SELECT (SELECT count(*)::int FROM purchase_orders WHERE status = 'submitted') AS pos_to_approve,
+            (SELECT count(*)::int FROM purchase_orders WHERE status IN ('approved','sent','partial')) AS pos_open,
+            (SELECT count(*)::int FROM purchase_orders WHERE status IN ('approved','sent','partial') AND expected_date < current_date) AS pos_late,
+            (SELECT count(*)::int FROM goods_receipts WHERE status = 'pending_approval') AS deliveries_to_approve`
+  );
   const { rows: monthly } = await pool.query(
     `SELECT to_char(m, 'YYYY-MM') AS month,
        COALESCE((SELECT sum(CASE WHEN kind = 'credit_note' THEN -total ELSE total END) FROM invoices
@@ -194,7 +203,7 @@ router.get("/dashboard", requirePerm("dashboard.view"), async (req, res) => {
      ORDER BY m`,
     [WASTE_REASONS]
   );
-  res.json({ ...stock, ...waste, ...inv, ...counts, top_waste: topWaste, expenses_by_category: byCat, monthly, expiry_warning_days: EXPIRY_WARNING_DAYS });
+  res.json({ ...stock, ...waste, ...inv, ...counts, ...purchasing, top_waste: topWaste, expenses_by_category: byCat, monthly, expiry_warning_days: EXPIRY_WARNING_DAYS });
 });
 
 // ---------- reports ----------
@@ -336,9 +345,16 @@ const REPORTS = {
     perm: "costs.view",
     async run({ from, to }) {
       const { rows } = await pool.query(
-        `SELECT v.invoice_date, v.supplier_name, v.invoice_no, COALESCE(i.name, l.description) AS item, l.qty, l.unit, l.unit_price, l.line_total
-         FROM invoice_lines l JOIN invoices v ON v.id = l.invoice_id LEFT JOIN items i ON i.id = l.item_id
-         WHERE v.status = 'posted' AND v.invoice_date BETWEEN $1 AND $2 ORDER BY item, v.invoice_date`,
+        `SELECT * FROM (
+           SELECT v.invoice_date, v.supplier_name, v.invoice_no, COALESCE(i.name, l.description) AS item, l.qty, l.unit, l.unit_price, l.line_total
+           FROM invoice_lines l JOIN invoices v ON v.id = l.invoice_id LEFT JOIN items i ON i.id = l.item_id
+           WHERE v.status = 'posted' AND v.invoice_date BETWEEN $1 AND $2
+           UNION ALL
+           SELECT g.received_date, s.name, g.grn_no, COALESCE(i.name, l.description), l.received_qty, NULL, l.unit_price, round(l.received_qty * l.unit_price, 2)
+           FROM goods_receipt_lines l JOIN goods_receipts g ON g.id = l.grn_id LEFT JOIN suppliers s ON s.id = g.supplier_id
+             LEFT JOIN items i ON i.id = l.item_id
+           WHERE g.status = 'posted' AND l.received_qty > 0 AND g.received_date BETWEEN $1 AND $2
+         ) x ORDER BY item, invoice_date`,
         [from, to]
       );
       return {
@@ -510,6 +526,63 @@ const REPORTS = {
     },
   },
 };
+
+Object.assign(REPORTS, {
+  open_orders: {
+    title: "Open purchase orders",
+    perm: "purchasing.view",
+    async run() {
+      const { rows } = await pool.query(
+        `SELECT p.po_no, s.name AS supplier, p.status, p.order_date, p.expected_date, l.description, l.qty, l.received_qty,
+                GREATEST(l.qty - l.received_qty, 0) AS outstanding, l.unit, round(GREATEST(l.qty - l.received_qty, 0) * l.unit_price, 2) AS value,
+                CASE WHEN p.expected_date < current_date THEN 'Late' ELSE '' END AS late
+         FROM purchase_orders p JOIN suppliers s ON s.id = p.supplier_id JOIN purchase_order_lines l ON l.po_id = p.id
+         WHERE p.status IN ('submitted','approved','sent','partial') AND NOT l.backordered AND l.received_qty < l.qty
+         ORDER BY p.expected_date NULLS LAST, p.id, l.line_no`
+      );
+      return {
+        columns: [["po_no", "PO"], ["supplier", "Supplier"], ["status", "Status"], ["order_date", "Ordered", "date"], ["expected_date", "Expected", "date"], ["late", "Late"],
+          ["description", "Item"], ["qty", "Ordered", "num"], ["received_qty", "Received", "num"], ["outstanding", "Outstanding", "num"], ["unit", "Unit"], ["value", "Value", "money"]],
+        rows,
+        totals: { value: round2(rows.reduce((s, r) => s + r.value, 0)) },
+      };
+    },
+  },
+  deliveries: {
+    title: "Deliveries received (GRN log)",
+    dated: true,
+    perm: "purchasing.view",
+    async run({ from, to }) {
+      const { rows } = await pool.query(
+        `SELECT g.grn_no, g.received_date, s.name AS supplier, p.po_no, g.status, l.description, l.received_qty, l.rejected_qty, l.reject_reason,
+                l.unit_price, l.ordered_price, round(l.received_qty * l.unit_price, 2) AS value, l.batch, l.exp, g.received_by
+         FROM goods_receipts g JOIN goods_receipt_lines l ON l.grn_id = g.id LEFT JOIN suppliers s ON s.id = g.supplier_id
+           LEFT JOIN purchase_orders p ON p.id = g.po_id
+         WHERE g.received_date BETWEEN $1 AND $2 ORDER BY g.received_date, g.id, l.id`,
+        [from, to]
+      );
+      return {
+        columns: [["grn_no", "Delivery"], ["received_date", "Date", "date"], ["supplier", "Supplier"], ["po_no", "PO"], ["status", "Status"], ["description", "Item"],
+          ["received_qty", "Received", "num"], ["rejected_qty", "Rejected", "num"], ["reject_reason", "Reason"], ["unit_price", "Price", "money4"],
+          ["ordered_price", "PO price", "money4"], ["value", "Value", "money"], ["batch", "Batch"], ["exp", "Expiry", "date"], ["received_by", "By"]],
+        rows,
+        totals: { value: round2(rows.filter((r) => r.status === "posted").reduce((s, r) => s + r.value, 0)) },
+      };
+    },
+  },
+  supplier_performance: {
+    title: "Supplier performance scores",
+    perm: "suppliers.view",
+    async run() {
+      const rows = (await supplierScores()).filter((r) => r.orders > 0);
+      return {
+        columns: [["supplier", "Supplier"], ["orders", "Orders", "num"], ["on_time_pct", "On time %", "num"], ["complete_pct", "Complete %", "num"],
+          ["rejected_pct", "Rejected %", "num"], ["price_change_pct", "Price vs order %", "num"], ["score", "Score /100", "num"]],
+        rows,
+      };
+    },
+  },
+});
 
 router.get("/reports", (req, res) => {
   res.json(
