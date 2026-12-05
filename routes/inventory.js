@@ -8,7 +8,7 @@ const { moveStock, ALL_REASONS, IN_REASONS, WASTE_REASONS, ITEM_COLUMNS } = requ
 
 const router = express.Router();
 const EXPIRY_WARNING_DAYS = Number(process.env.EXPIRY_WARNING_DAYS) || 14;
-const ITEM_TYPES = ["ingredient", "beverage", "packaging", "cleaning", "stationery", "equipment", "resale"];
+const ITEM_TYPES = ["ingredient", "beverage", "packaging", "cleaning", "stationery", "equipment", "resale", "prep"];
 const COST_FIELDS = ["last_cost", "avg_cost"];
 
 function hideCosts(req, row) {

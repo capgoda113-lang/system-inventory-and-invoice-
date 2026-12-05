@@ -35,9 +35,17 @@ registerView("suppliers", {
 async function loadSupplier(main, id) {
   const s = await api(`/suppliers/${id}`);
   const invoices = can("invoices.view") ? await api(`/invoices?supplier_id=${id}`) : [];
+  const score = await api(`/suppliers/${id}/scorecard`).catch(() => null);
+  const pos = can("purchasing.view") ? await api(`/purchase-orders?supplier_id=${id}`) : [];
   main.innerHTML = `<div class="page-head"><a href="#/suppliers" class="btn ghost small">← Suppliers</a><h1>${esc(s.name)}</h1>
       ${s.active ? "" : badge("Inactive")}<span class="spacer"></span>
       ${can("suppliers.edit") ? `<button class="btn" id="edit-sup">Edit</button>` : ""}</div>
+    ${score?.score != null ? `<div class="summary">
+      <div class="tile ${score.score < 60 ? "bad" : score.score < 80 ? "warn" : ""}"><span class="value">${score.score}</span><span class="label">Supplier score /100 (${score.orders} orders)</span></div>
+      <div class="tile"><span class="value">${score.on_time_pct ?? "—"}%</span><span class="label">On time</span></div>
+      <div class="tile"><span class="value">${score.complete_pct ?? "—"}%</span><span class="label">Complete deliveries</span></div>
+      <div class="tile"><span class="value">${score.rejected_pct ?? 0}%</span><span class="label">Rejected / damaged</span></div>
+      <div class="tile"><span class="value">${score.price_change_pct ?? 0}%</span><span class="label">Price vs order</span></div></div>` : ""}
     <div class="grid2">
       <div class="card"><dl class="facts">
         ${[["Contact", s.contact_person], ["Phone", s.phone], ["Email", s.email], ["Address", s.address], ["Company reg no", s.reg_no], ["SST / TIN", s.tax_no],
@@ -53,6 +61,10 @@ async function loadSupplier(main, id) {
         { empty: "No posted invoices yet." }
       )}</div>
     </div>
+    ${pos.length ? `<h2 class="section">Purchase orders</h2>${tableHtml(
+      [["link", "Order", "html"], ["order_date", "Ordered", "date"], ["st", "Status", "html"], ["total", "Total", "money"]],
+      pos.map((p) => ({ ...p, link: `<a href="#/purchasing/po/${p.id}">${esc(p.po_no)}</a>`, st: poBadge(p) }))
+    )}` : ""}
     ${can("invoices.view") ? `<h2 class="section">Invoices</h2>${tableHtml(
       [["link", "Invoice", "html"], ["invoice_date", "Date", "date"], ["status", "Status", null, invoiceStatusText], ["total", "Total", "money"], ["balance", "Balance", "money"]],
       invoices.map((v) => ({ ...v, link: `<a href="#/invoices/${v.id}">${esc(v.invoice_no || "#" + v.id)}</a>` })),

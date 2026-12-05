@@ -9,7 +9,7 @@ const REASON_LABELS = {
   waste: "Wasted", spoilage: "Spoiled", breakage: "Broken", spillage: "Spilled", expired: "Expired", prep_loss: "Prep loss", complimentary: "Complimentary",
   correction: "Correction", count: "Stock count", invoice: "Invoice received", initial: "Opening balance", adjust: "Adjusted",
 };
-const TYPE_LABELS = { ingredient: "Ingredient", beverage: "Beverage", packaging: "Packaging", cleaning: "Cleaning material", stationery: "Stationery", equipment: "Equipment", resale: "Resale product" };
+const TYPE_LABELS = { ingredient: "Ingredient", beverage: "Beverage", packaging: "Packaging", cleaning: "Cleaning material", stationery: "Stationery", equipment: "Equipment", resale: "Resale product", prep: "Prep (made in kitchen)" };
 
 function itemStatus(item) {
   const warnDays = stock.summary?.expiry_warning_days ?? 14;

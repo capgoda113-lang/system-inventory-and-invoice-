@@ -60,6 +60,7 @@ function headerInput(b) {
     supplier_name: b.supplier_name === undefined ? undefined : textOrNull(b.supplier_name),
     invoice_no: b.invoice_no === undefined ? undefined : textOrNull(b.invoice_no),
     po_ref: b.po_ref === undefined ? undefined : textOrNull(b.po_ref),
+    po_id: b.po_id === undefined ? undefined : Number(b.po_id) || null,
     invoice_date: parseDate(b.invoice_date, "invoice date"),
     due_date: parseDate(b.due_date, "due date"),
     accounting_date: parseDate(b.accounting_date, "accounting date"),
@@ -116,6 +117,19 @@ async function writeLines(db, invoiceId, lines) {
 }
 
 async function fillDefaults(db, h, existing = {}) {
+  // Link the purchase order from its number when one was typed or read from the scan.
+  const poRef = h.po_ref !== undefined ? h.po_ref : existing.po_ref;
+  if (h.po_id === undefined && !existing.po_id && poRef) {
+    const { rows } = await db.query("SELECT id FROM purchase_orders WHERE lower(po_no) = lower($1)", [poRef.trim()]);
+    if (rows.length) h.po_id = rows[0].id;
+  }
+  const poId = h.po_id !== undefined ? h.po_id : existing.po_id;
+  if (poId) {
+    const { rows } = await db.query("SELECT supplier_id, po_no FROM purchase_orders WHERE id = $1", [poId]);
+    if (!rows.length) throw new HttpError(400, "That purchase order does not exist");
+    if (!(h.supplier_id !== undefined ? h.supplier_id : existing.supplier_id)) h.supplier_id = rows[0].supplier_id;
+    if (!poRef) h.po_ref = rows[0].po_no;
+  }
   const supplierId = h.supplier_id !== undefined ? h.supplier_id : existing.supplier_id;
   if (supplierId) {
     const { rows } = await db.query("SELECT name, payment_terms_days FROM suppliers WHERE id = $1", [supplierId]);
@@ -210,7 +224,49 @@ async function loadInvoice(db, req, id) {
   if (inv.lines.some((l) => l.price_flag)) inv.checks.push("Some prices changed a lot since the last purchase");
   if (inv.duplicates.length) inv.checks.push("This may be a duplicate");
   inv.lines_total = linesTotal;
+  await addPoMatching(db, inv);
   return inv;
+}
+
+// Three-way match: purchase order vs goods received vs this invoice, per stock item (in stock units).
+async function addPoMatching(db, inv) {
+  inv.matching = null;
+  inv.stock_already_received = false;
+  if (!inv.po_id) return;
+  const { rows: po } = await db.query("SELECT po_no, status FROM purchase_orders WHERE id = $1", [inv.po_id]);
+  if (!po.length) return;
+  const { rows } = await db.query(
+    `WITH ordered AS (
+       SELECT item_id, min(description) AS description, sum(qty * units_per) AS qty, sum(line_total) / NULLIF(sum(qty * units_per), 0) AS price
+       FROM purchase_order_lines WHERE po_id = $1 AND item_id IS NOT NULL GROUP BY item_id),
+     received AS (
+       SELECT l.item_id, sum(l.received_qty * l.units_per) AS qty
+       FROM goods_receipt_lines l JOIN goods_receipts g ON g.id = l.grn_id
+       WHERE g.po_id = $1 AND g.status = 'posted' AND l.item_id IS NOT NULL GROUP BY l.item_id)
+     SELECT COALESCE(o.item_id, r.item_id) AS item_id, COALESCE(i.name, o.description) AS item, i.unit,
+            COALESCE(o.qty, 0)::numeric(12,3) AS ordered, COALESCE(r.qty, 0)::numeric(12,3) AS received, round(o.price, 4) AS po_price
+     FROM ordered o FULL JOIN received r ON r.item_id = o.item_id LEFT JOIN items i ON i.id = COALESCE(o.item_id, r.item_id)`,
+    [inv.po_id]
+  );
+  const { rows: grns } = await db.query("SELECT grn_no FROM goods_receipts WHERE po_id = $1 AND status = 'posted' ORDER BY id", [inv.po_id]);
+  const byItem = new Map(rows.map((r) => [r.item_id, { ...r, invoiced: 0, inv_price: null }]));
+  for (const l of inv.lines) {
+    if (!l.item_id) continue;
+    if (!byItem.has(l.item_id)) byItem.set(l.item_id, { item_id: l.item_id, item: l.item_name, unit: l.item_unit, ordered: 0, received: 0, po_price: null, invoiced: 0 });
+    const m = byItem.get(l.item_id);
+    m.invoiced = round4(m.invoiced + (l.effective_stock_qty || 0));
+    m.inv_price = l.cost_per_stock_unit;
+  }
+  inv.matching = { po_no: po[0].po_no, po_status: po[0].status, deliveries: grns.map((g) => g.grn_no), lines: [...byItem.values()] };
+  inv.stock_already_received = grns.length > 0;
+  for (const m of inv.matching.lines) {
+    const basis = grns.length ? m.received : m.ordered;
+    if (m.invoiced > basis + 0.001) inv.checks.push(`${m.item}: invoiced ${m.invoiced} ${m.unit || ""} but ${grns.length ? "received" : "ordered"} ${basis}`);
+    if (m.po_price > 0 && m.inv_price != null && Math.abs(m.inv_price - m.po_price) / m.po_price > 0.02) {
+      inv.checks.push(`${m.item}: price ${m.inv_price} differs from the order (${m.po_price}) per ${m.unit || "unit"}`);
+    }
+  }
+  if (grns.length && inv.receive_stock) inv.checks.push(`Stock for ${po[0].po_no} was already received (${grns.map((g) => g.grn_no).join(", ")}), so this invoice won't add it again`);
 }
 
 // ---------- list ----------
@@ -376,7 +432,7 @@ router.post("/invoices/:id/approve", requirePerm("invoices.approve"), async (req
       throw new HttpError(409, `This looks like a duplicate of invoice #${cur.duplicates[0].id} (${cur.duplicates[0].why}). Tick “Not a duplicate” to approve anyway.`);
     }
     let received = 0;
-    if (cur.receive_stock && cur.kind !== "credit_note") {
+    if (cur.receive_stock && cur.kind !== "credit_note" && !cur.stock_already_received) {
       for (const l of cur.lines) {
         if (!l.item_id || !(l.effective_stock_qty > 0)) continue;
         await moveStock(db, l.item_id, l.effective_stock_qty, {
@@ -409,7 +465,10 @@ router.post("/invoices/:id/approve", requirePerm("invoices.approve"), async (req
         [id, cur.invoice_date || new Date().toISOString().slice(0, 10), cur.total, cur.paid_method || "cash", req.user.username]
       );
     }
-    await audit(db, req.user, "invoice.approve", "invoice", id, { total: cur.total, stock_lines_received: received, duplicate_override: cur.duplicates.length > 0 });
+    await audit(db, req.user, "invoice.approve", "invoice", id, {
+      total: cur.total, stock_lines_received: received, duplicate_override: cur.duplicates.length > 0,
+      stock_skipped_already_received: cur.receive_stock && cur.stock_already_received ? true : undefined,
+    });
     return loadInvoice(db, req, id);
   });
   res.json(inv);

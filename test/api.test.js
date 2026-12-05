@@ -343,3 +343,184 @@ test("audit log records sensitive actions; switched-off users are locked out", a
   assert.equal(settings.data.company_name, "Cheevit Cheeva Test");
   assert.equal((await call("PUT", "/settings", { token: financeToken, body: { company_name: "x" } })).status, 403);
 });
+
+// ---------- stage 2: purchasing ----------
+
+let creamId, poId;
+const managerLogin = async () => {
+  await call("POST", "/users", { token: adminToken, body: { username: "mgr", password: "pass123", role: "manager" } });
+  return login("mgr", "pass123");
+};
+
+test("reorder suggestions turn into a draft PO per supplier", async () => {
+  const c = await call("POST", "/items", {
+    token: storeToken,
+    body: { cat: "Dairies", name: "Whipping Cream", unit: "litre", qty: 2, min: 10, avg_cost: 18, supplier_id: supplierId, purchase_unit: "carton", units_per_purchase: 12, lead_time_days: 2 },
+  });
+  creamId = c.data.id;
+  const sug = (await call("GET", "/reorder", { token: storeToken })).data;
+  const cream = sug.find((s) => s.item_id === creamId);
+  assert.ok(cream, "low item is suggested");
+  assert.equal(cream.on_order, 0);
+  assert.equal(cream.suggested_purchase_qty, 2, "18 litres needed = 2 cartons of 12");
+  const r = await call("POST", "/reorder/create-pos", { token: storeToken, body: { lines: [{ item_id: creamId, qty: 3 }] } });
+  assert.equal(r.status, 201);
+  assert.equal(r.data.created.length, 1);
+  poId = r.data.created[0].id;
+  const po = (await call("GET", `/purchase-orders/${poId}`, { token: storeToken })).data;
+  assert.equal(po.status, "draft");
+  assert.match(po.po_no, /^PO-\d{6}-\d{5}$/);
+  assert.equal(po.lines[0].unit, "carton");
+  assert.equal(po.lines[0].unit_price, 216, "12 litres x RM 18");
+  assert.equal(po.total, 648);
+  const again = (await call("GET", "/reorder", { token: storeToken })).data.find((s) => s.item_id === creamId);
+  assert.ok(!again, "items already on order are not suggested again");
+});
+
+test("PO approval: over the limit needs a manager; small orders auto-approve", async () => {
+  const sub = await call("POST", `/purchase-orders/${poId}/submit`, { token: storeToken });
+  assert.equal(sub.data.status, "submitted", "RM 648 is over the RM 500 limit");
+  assert.equal((await call("POST", `/purchase-orders/${poId}/approve`, { token: storeToken })).status, 403);
+  const mgrToken = await managerLogin();
+  assert.equal((await call("POST", `/purchase-orders/${poId}/approve`, { token: mgrToken })).data.status, "approved");
+  assert.equal((await call("POST", `/purchase-orders/${poId}/sent`, { token: storeToken })).data.status, "sent");
+  assert.equal((await call("PUT", `/purchase-orders/${poId}`, { token: storeToken, body: { lines: [] } })).status, 400, "approved orders are locked");
+
+  const small = await call("POST", "/purchase-orders", { token: storeToken, body: { supplier_id: supplierId, lines: [{ item_id: butterId, qty: 1, unit_price: 100 }] } });
+  assert.equal(small.status, 201);
+  assert.equal((await call("POST", `/purchase-orders/${small.data.id}/submit`, { token: storeToken })).data.status, "approved");
+  const cancel = await call("POST", `/purchase-orders/${small.data.id}/cancel`, { token: storeToken, body: { reason: "not needed" } });
+  assert.equal(cancel.data.status, "cancelled");
+});
+
+test("deliveries: partial receipt posts stock; over-delivery waits for a manager", async () => {
+  const po = (await call("GET", `/purchase-orders/${poId}`, { token: storeToken })).data;
+  const line = po.lines[0];
+  const noReason = await call("POST", "/goods-receipts", { token: storeToken, body: { po_id: poId, lines: [{ po_line_id: line.id, received_qty: 2, rejected_qty: 1 }] } });
+  assert.equal(noReason.status, 400, "rejected goods need a reason");
+  const g1 = await call("POST", "/goods-receipts", {
+    token: storeToken,
+    body: { po_id: poId, delivery_ref: "DO-77", lines: [{ po_line_id: line.id, received_qty: 2, rejected_qty: 1, reject_reason: "dented", exp: "2027-01-15", batch: "B9" }] },
+  });
+  assert.equal(g1.status, 201);
+  assert.equal(g1.data.status, "posted");
+  assert.match(g1.data.grn_no, /^GRN-\d{5}$/);
+  let cream = (await call("GET", "/items", { token: adminToken })).data.find((i) => i.id === creamId);
+  assert.equal(cream.qty, 26, "2 + 2 cartons x 12");
+  assert.equal(cream.exp, "2027-01-15");
+  assert.equal((await call("GET", `/purchase-orders/${poId}`, { token: storeToken })).data.status, "partial");
+
+  const g2 = await call("POST", "/goods-receipts", { token: storeToken, body: { po_id: poId, lines: [{ po_line_id: line.id, received_qty: 2 }] } });
+  assert.equal(g2.data.status, "pending_approval", "2 more than the 1 outstanding");
+  assert.ok(g2.data.needs_approval_reasons[0].startsWith("More"));
+  cream = (await call("GET", "/items", { token: adminToken })).data.find((i) => i.id === creamId);
+  assert.equal(cream.qty, 26, "nothing posted while waiting");
+  const mgrToken = await login("mgr", "pass123");
+  const ap = await call("POST", `/goods-receipts/${g2.data.id}/approve`, { token: mgrToken });
+  assert.equal(ap.data.status, "posted");
+  assert.equal((await call("GET", `/purchase-orders/${poId}`, { token: storeToken })).data.status, "completed");
+
+  const unplanned = await call("POST", "/goods-receipts", { token: storeToken, body: { supplier_id: supplierId, lines: [{ item_id: butterId, received_qty: 1, unit_price: 8 }] } });
+  assert.equal(unplanned.data.status, "pending_approval");
+  assert.equal((await call("POST", `/goods-receipts/${unplanned.data.id}/reject`, { token: mgrToken, body: { reason: "not ours" } })).data.status, "rejected");
+});
+
+test("invoice for a received PO is matched and does not add stock twice", async () => {
+  const po = (await call("GET", `/purchase-orders/${poId}`, { token: storeToken })).data;
+  const before = (await call("GET", "/items", { token: adminToken })).data.find((i) => i.id === creamId).qty;
+  const inv = await call("POST", "/invoices", {
+    token: storeToken,
+    body: {
+      supplier_name: "whatever", po_ref: po.po_no.toLowerCase(), invoice_no: "BF-900", invoice_date: "2026-12-04", total: 900, receive_stock: true,
+      lines: [{ description: "Whipping cream ctn", item_id: creamId, qty: 4, unit_price: 225 }],
+    },
+  });
+  assert.equal(inv.data.po_id, poId, "PO linked from its number");
+  assert.equal(inv.data.supplier_id, supplierId, "supplier taken from the PO");
+  assert.equal(inv.data.stock_already_received, true);
+  assert.equal(inv.data.matching.lines[0].received, 48);
+  assert.ok(inv.data.checks.some((c) => c.includes("differs from the order")));
+  assert.ok(inv.data.checks.some((c) => c.includes("won't add it again")));
+  const ok = await call("POST", `/invoices/${inv.data.id}/approve`, { token: financeToken });
+  assert.equal(ok.status, 200);
+  const after = (await call("GET", "/items", { token: adminToken })).data.find((i) => i.id === creamId).qty;
+  assert.equal(after, before);
+});
+
+test("supplier scorecard and purchasing reports", async () => {
+  const sc = (await call("GET", `/suppliers/${supplierId}/scorecard`, { token: storeToken })).data;
+  assert.equal(sc.orders, 1);
+  assert.equal(sc.complete_pct, 100);
+  assert.ok(sc.rejected_pct > 0);
+  assert.ok(sc.score > 0 && sc.score <= 100);
+  for (const key of ["open_orders", "deliveries", "supplier_performance", "price_history"]) {
+    const r = await call("GET", `/reports/${key}?from=2026-01-01&to=2027-12-31`, { token: adminToken });
+    assert.equal(r.status, 200, key);
+  }
+  const d = (await call("GET", "/dashboard", { token: adminToken })).data;
+  assert.equal(d.deliveries_to_approve, 0);
+});
+
+test("menu, versioned recipes, costing and prep batches", async () => {
+  const mk = async (name, unit, cost, qty) =>
+    (await call("POST", "/items", { token: adminToken, body: { name, unit, cat: "Test recipes", avg_cost: cost, qty } })).data;
+  const sugar = await mk("Recipe sugar", "g", 0.01, 5000);
+  const pandan = await mk("Recipe pandan", "g", 0.05, 1000);
+  const milk = await mk("Recipe milk", "ml", 0.006, 10000);
+
+  // Prep item: pandan syrup, 1 batch = 1000 ml from 500 g sugar + 100 g pandan (10% trimmed away).
+  const syrup = (await call("POST", "/items", { token: adminToken, body: { name: "Pandan syrup", unit: "ml", cat: "Prep", item_type: "prep" } })).data;
+  assert.equal(syrup.item_type, "prep");
+  const pr = await call("POST", `/recipes/prep/${syrup.id}`, {
+    token: adminToken, body: { yield_qty: 1000, lines: [{ item_id: sugar.id, qty: 500 }, { item_id: pandan.id, qty: 90, waste_pct: 10 }] },
+  });
+  assert.equal(pr.status, 201);
+  const self = await call("POST", `/recipes/prep/${syrup.id}`, { token: adminToken, body: { lines: [{ item_id: syrup.id, qty: 1 }] } });
+  assert.equal(self.status, 400);
+
+  const made = await call("POST", `/prep/${syrup.id}/produce`, { token: adminToken, body: { batches: 2 } });
+  assert.equal(made.status, 200);
+  assert.equal(made.data.qty, 2000);
+  assert.ok(Math.abs(made.data.avg_cost - 0.01) < 1e-6, `(500*0.01 + 100*0.05) / 1000, got ${made.data.avg_cost}`);
+  const items = (await call("GET", "/items", { token: adminToken })).data;
+  assert.equal(items.find((i) => i.id === sugar.id).qty, 4000);
+  assert.equal(items.find((i) => i.id === pandan.id).qty, 800);
+  const tooMuch = await call("POST", `/prep/${syrup.id}/produce`, { token: adminToken, body: { batches: 100 } });
+  assert.equal(tooMuch.status, 400);
+
+  // Menu item using the prep item.
+  const cat = (await call("POST", "/menu/categories", { token: adminToken, body: { name: "Drinks" } })).data;
+  const dup = await call("POST", "/menu/categories", { token: adminToken, body: { name: "drinks" } });
+  assert.equal(dup.status, 409);
+  const latte = (await call("POST", "/menu/items", { token: adminToken, body: { name: "Pandan latte", price: 3, category_id: cat.id } })).data;
+  await call("POST", `/recipes/menu/${latte.id}`, { token: adminToken, body: { lines: [{ item_id: milk.id, qty: 200 }, { item_id: syrup.id, qty: 30 }] } });
+  let menu = (await call("GET", "/menu", { token: adminToken })).data;
+  let row = menu.items.find((m) => m.id === latte.id);
+  assert.equal(row.cost, 1.5, "200*0.006 + 30*0.01");
+  assert.equal(row.cost_pct, 50);
+  assert.equal(row.margin, 1.5);
+  assert.equal(row.recommended_price, 5, "at the default 30% target");
+  assert.equal(row.over_target, true);
+
+  // New version replaces the old one; history kept.
+  await call("POST", `/recipes/menu/${latte.id}`, { token: adminToken, body: { lines: [{ item_id: milk.id, qty: 100 }] } });
+  const rec = (await call("GET", `/recipes/menu/${latte.id}`, { token: adminToken })).data;
+  assert.equal(rec.current.version, 2);
+  assert.equal(rec.versions.length, 2);
+  menu = (await call("GET", "/menu", { token: adminToken })).data;
+  row = menu.items.find((m) => m.id === latte.id);
+  assert.equal(row.cost, 0.6);
+  assert.equal(row.over_target, false);
+
+  const used = (await call("GET", `/items/${syrup.id}/used-in`, { token: adminToken })).data;
+  assert.equal(used.length, 1, "listed once, even with two recipe versions");
+
+  // Staff can't see menu costs or edit recipes.
+  const staffMenu = await call("GET", "/menu", { token: staffToken });
+  if (staffMenu.status === 200) assert.equal(staffMenu.data.items[0].cost, undefined);
+  const staffEdit = await call("POST", `/recipes/menu/${latte.id}`, { token: staffToken, body: { lines: [{ item_id: milk.id, qty: 1 }] } });
+  assert.equal(staffEdit.status, 403);
+
+  const report = await call("GET", "/reports/menu_costing", { token: adminToken });
+  assert.equal(report.status, 200);
+});

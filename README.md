@@ -26,7 +26,30 @@ It grew out of the CCROW inventory app and keeps all of its data. It is being bu
 - **Audit log** of logins, edits, approvals, payments and settings changes. **Settings** for business name,
   thresholds, expense categories and departments.
 
-Coming next: purchase orders & goods received, POS & recipes, staff & Malaysian payroll, operations & Employee of the Month.
+**Stage 2: purchasing**
+
+- **Reorder suggestions** from low-stock levels, the last 30 days of use, supplier lead times and what is already on order;
+  tick and create one draft purchase order per supplier.
+- **Purchase orders**: draft → approval (orders above a set amount need a manager) → sent → part received → completed,
+  cancel or close, printable PO for the supplier.
+- **Deliveries (goods received notes)**: receive against a PO or without one, partial deliveries stay on order,
+  rejected/damaged goods with reasons, batch and expiry, substitutions, photo of the delivery order. Unusual deliveries
+  (no PO, more than ordered, price change, substitution) wait for a manager before stock is added.
+- **Invoice matching**: an invoice with a PO number is linked to the order and compared with what was ordered and
+  received (quantity and price). Stock already added by a delivery is never added again by the invoice.
+- **Supplier scores** (on time, complete, rejected, price kept) and reports for open orders, deliveries and supplier performance.
+
+**Stage 3: menu, recipes and costing** (no POS: sales do not take stock out automatically)
+
+- **Menu** with categories, prices, availability and seasonal items.
+- **Recipes** for menu items and for prep items (syrups, sauces, cooked toppings), with waste % per ingredient,
+  yield, portion note and method. Saving a change adds a new version with a start date; old versions are kept.
+- **Costing**: cost per serving from the ingredients' average cost, food cost %, margin, a suggested price at the
+  target food cost % (Settings), and flags when an item is above target or its ingredients have gone up in price.
+  Menu costing report with print/CSV.
+- **Prep batches**: "Make a batch" takes the ingredients out of stock and adds the prep item at its real cost.
+
+Coming next: staff & Malaysian payroll, then operations & Employee of the Month.
 
 Database updates run automatically when the server starts (`database/migrations/`). They only add tables and
 columns, so existing data is kept.

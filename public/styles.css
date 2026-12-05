@@ -277,6 +277,13 @@ tr.flag td { background: var(--warn-bg); }
 .progress .bar { height: 8px; background: var(--bg); border-radius: 4px; overflow: hidden; }
 .progress .bar span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
 
+/* Purchasing */
+.po-head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.po-head h2 { margin: 0; }
+.match { padding: 10px; font-size: .9rem; }
+.match table { margin-top: 6px; }
+.match td, .match th { padding: 4px 6px; }
+
 /* Invoice review */
 .review { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 14px; align-items: start; }
 .viewer { position: sticky; top: 12px; max-height: calc(100vh - 24px); display: flex; flex-direction: column; gap: 8px; padding: 10px; }
@@ -308,6 +315,7 @@ details summary { cursor: pointer; font-weight: 600; }
 
 @media print {
   .sidebar, .no-print, .toast { display: none !important; }
+  .card { border: 0; padding: 0; }
   .shell { display: block; }
   .print-only { display: block; }
   main { padding: 0; max-width: none; }
@@ -315,3 +323,4 @@ details summary { cursor: pointer; font-weight: 600; }
   body { background: #fff; color: #000; }
   th, td { padding: 4px 6px; font-size: 11px; }
 }
+a.btn, a.chip { text-decoration: none; }
