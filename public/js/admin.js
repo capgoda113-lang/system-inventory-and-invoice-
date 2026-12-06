@@ -156,7 +156,13 @@ registerView("settings", {
       <div class="chips" id="set-tabs">${SETTINGS_SECTIONS.map(([k, l]) => `<button type="button" class="chip ${settingsTab.tab === k ? "active" : ""}" data-tab="${k}">${l}</button>`).join("")}</div>
       <form id="set-form" class="settings-form">
         ${section("general", "Business details", "Shown on the login screen, payslips and printed documents.", `
+          <div class="field"><span class="field-label">Logo</span>
+            <div class="logo-edit"><span class="logo-preview" id="logo-preview">${s.logo ? `<img src="${esc(s.logo)}" alt="Logo" />` : `<span class="muted">No logo</span>`}</span>
+              <label class="btn small">Upload logo<input type="file" id="logo-file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden /></label>
+              <button type="button" class="btn ghost small" id="logo-remove" ${s.logo ? "" : "hidden"}>Remove</button></div>
+            <span class="hint">Shown on the login page and at the top of the menu. A square PNG works best.</span></div>
           ${setField("Business name", textIn("company_name", s.company_name, "Cheevit Cheeva"))}
+          ${setField("Company name", textIn("legal_name", s.legal_name ?? "Forsee Joy Sdn Bhd", "e.g. Forsee Joy Sdn Bhd"), "Shown under the business name. Leave empty to hide it.")}
           ${setField("Business address", textIn("company_address", s.company_address, "Street, city, postcode"), "Printed on payslips.")}`)}
         ${section("stock", "Stock & buying", "When the app should warn you or ask a manager to approve.", `
           ${setField("Stock count difference to flag", numIn("count_variance_value_limit", s.count_variance_value_limit ?? 50, { prefix: "RM" }), "A count line that is off by more than this is highlighted for the manager.")}
@@ -223,6 +229,40 @@ registerView("settings", {
         addTier.closest(".list-edit").querySelector(".list-rows").insertAdjacentHTML("beforeend", tierEditor([{ name: "", min: "" }]).match(/<div class="list-row[\s\S]*?<\/button><\/div>/)[0]);
       }
     });
+    // Logo: shrink to at most 512px in the browser, keep as a data URL until Save.
+    let logo = s.logo || "";
+    const showLogo = () => {
+      $("#logo-preview").innerHTML = logo ? `<img src="${esc(logo)}" alt="Logo" />` : `<span class="muted">No logo</span>`;
+      $("#logo-remove").hidden = !logo;
+    };
+    $("#logo-file").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const dataUrl = await new Promise((ok, fail) => {
+        const r = new FileReader();
+        r.onload = () => ok(r.result);
+        r.onerror = fail;
+        r.readAsDataURL(file);
+      });
+      if (file.type === "image/svg+xml") logo = dataUrl;
+      else {
+        const img = new Image();
+        await new Promise((ok, fail) => ((img.onload = ok), (img.onerror = () => fail(new Error("Could not read that image"))), (img.src = dataUrl))).catch((ex) => toast(ex.message, true));
+        if (!img.naturalWidth) return;
+        const scale = Math.min(1, 512 / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement("canvas");
+        c.width = Math.round(img.naturalWidth * scale);
+        c.height = Math.round(img.naturalHeight * scale);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        logo = c.toDataURL("image/png");
+      }
+      showLogo();
+      toast("Logo ready: press Save settings to keep it");
+    });
+    $("#logo-remove").addEventListener("click", () => {
+      logo = "";
+      showLogo();
+    });
     const listValues = (name) => $$(`[data-list="${name}"] .list-rows input`, form).map((i) => i.value.trim()).filter(Boolean);
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -232,6 +272,8 @@ registerView("settings", {
           method: "PUT",
           body: {
             company_name: f.company_name.value,
+            legal_name: f.legal_name.value,
+            logo,
             count_variance_value_limit: f.count_variance_value_limit.value,
             invoice_price_variance_pct: f.invoice_price_variance_pct.value,
             po_approval_limit: f.po_approval_limit.value,
@@ -259,7 +301,7 @@ registerView("settings", {
         });
         state.meta.categories = state.settings.expense_categories;
         state.meta.departments = state.settings.departments;
-        setCompanyName(state.settings.company_name);
+        setBrand(state.settings);
         showFormError(f, "");
         toast("Settings saved");
       } catch (ex) {

@@ -208,6 +208,7 @@ const ICONS = {
   home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/>',
   stock: '<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/>',
   team: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c2.9.2 5 2.6 5 5.8"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   business: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>',
 };
 const svgIcon = (name) =>
@@ -216,15 +217,19 @@ const GROUPS = [
   { key: "home", title: "Home", views: [["dashboard", "Overview"], ["me", "My work"], ["kiosk", "Clock in / out"]] },
   { key: "stock", title: "Stock", views: [["stock", "Items"], ["counts", "Counts"], ["history", "History"], ["purchasing", "Purchasing"], ["suppliers", "Suppliers"], ["menu", "Menu & recipes"], ["stockreports", "Reports"]] },
   { key: "team", title: "Team", views: [["staff", "Staff"], ["roster", "Roster"], ["payroll", "Payroll"], ["ops", "Daily operations"], ["eotm", "Employee of the Month"], ["teamreports", "Reports"]] },
-  { key: "business", title: "Business", views: [["invoices", "Invoices & expenses"], ["customers", "Customers"], ["bizreports", "Reports"], ["settings", "Settings"], ["users", "Users"], ["audit", "Audit log"]] },
+  { key: "business", title: "Business", views: [["invoices", "Invoices & expenses"], ["customers", "Customers"], ["bizreports", "Reports"]] },
+  { key: "settings", title: "Settings", bottom: true, views: [["settings", "Settings"], ["users", "Users"], ["audit", "Audit log"]] },
 ];
 const groupOf = (name) => GROUPS.find((g) => g.views.some(([v]) => v === name));
 const groupViews = (g) => g.views.filter(([v]) => visible(v));
 
 function renderNav() {
-  $("#nav").innerHTML = GROUPS.filter((g) => groupViews(g).length)
-    .map((g) => `<a href="#/${groupViews(g)[0][0]}" data-group="${g.key}">${svgIcon(g.key)}<span>${esc(g.title)}</span></a>`)
-    .join("");
+  const links = (bottom) =>
+    GROUPS.filter((g) => !!g.bottom === bottom && groupViews(g).length)
+      .map((g) => `<a href="#/${groupViews(g)[0][0]}" data-group="${g.key}">${svgIcon(g.key)}<span>${esc(g.title)}</span></a>`)
+      .join("");
+  $("#nav").innerHTML = links(false);
+  $("#nav-bottom").innerHTML = links(true);
 }
 
 let currentView = null;
@@ -238,7 +243,7 @@ async function route() {
     return;
   }
   const group = groupOf(viewName);
-  $$("#nav a").forEach((a) => a.classList.toggle("active", a.dataset.group === group?.key));
+  $$("#nav a, #nav-bottom a").forEach((a) => a.classList.toggle("active", a.dataset.group === group?.key));
   const tabs = group ? groupViews(group) : [];
   $("#tabs").innerHTML = tabs.map(([v, t]) => `<a href="#/${v}" class="${v === viewName ? "active" : ""}">${esc(t)}</a>`).join("");
   $("#tabs").hidden = tabs.length < 2;
@@ -257,11 +262,20 @@ const go = (hash) => (location.hash === hash ? route() : (location.hash = hash))
 
 // ---------- auth ----------
 
-function setCompanyName(name) {
-  name = name || "Cheevit Cheeva";
+// Business name, company (legal) name and logo, on the login page and in the sidebar.
+function setBrand({ company_name, legal_name, logo } = {}) {
+  const name = company_name || "Cheevit Cheeva";
   $$(".company-name").forEach((el) => (el.textContent = name));
+  const legal = legal_name ?? "Forsee Joy Sdn Bhd";
+  $$(".legal-name").forEach((el) => {
+    el.textContent = legal;
+    el.hidden = !legal;
+  });
   const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
-  $$(".brand-mark").forEach((el) => (el.textContent = initials || "•"));
+  $$(".brand-mark").forEach((el) => {
+    el.innerHTML = logo ? `<img src="${esc(logo)}" alt="${esc(name)} logo" />` : esc(initials || "•");
+    el.classList.toggle("has-logo", !!logo);
+  });
 }
 
 function logout() {
@@ -281,7 +295,7 @@ async function enterApp(user) {
     const [settings, stockMeta, invMeta] = await Promise.all([api("/settings"), api("/meta/stock"), api("/meta/invoices")]);
     state.settings = settings;
     state.meta = { ...stockMeta, ...invMeta };
-    setCompanyName(settings.company_name);
+    setBrand(settings);
     document.title = settings.company_name || "Cheevit Cheeva";
   } catch (ex) {
     toast(ex.message, true);
@@ -313,6 +327,19 @@ $("#login-form").addEventListener("submit", async (e) => {
 });
 
 $("#logout").addEventListener("click", logout);
+
+// On phones the sidebar is a bottom bar, so password and log out sit behind an Account button.
+$("#m-account").addEventListener("click", () =>
+  openDialog({
+    title: state.user.full_name || state.user.username,
+    body: `<p class="muted">${esc(state.user.role_label || "")}</p>`,
+    cancelLabel: "Close",
+    actions: [
+      { label: "Change password", onClick: () => (setTimeout(() => $("#change-password").click()), true) },
+      { label: "Log out", cls: "danger", onClick: () => (logout(), true) },
+    ],
+  })
+);
 
 $("#change-password").addEventListener("click", () =>
   openDialog({
