@@ -422,3 +422,38 @@ a { color: var(--text); }
   .view { padding: 16px 16px 90px; }
 }
 @media print { .topbar { display: none !important; } .view { padding: 0; max-width: none; } }
+
+/* Settings: one section at a time, friendly fields */
+.settings-form { display: grid; gap: 16px; max-width: 860px; }
+.settings-section h2 { font-size: 1.1rem; margin-bottom: 4px; }
+.settings-section .intro { margin: 0 0 18px; }
+.settings-section h3 { font-size: .95rem; margin: 10px 0 2px; }
+.settings-section .fields { display: grid; gap: 18px; }
+.field { display: grid; gap: 6px; color: var(--text); font-size: .92rem; }
+.field-label { font-weight: 550; }
+.hint { color: var(--muted); font-size: .82rem; margin: 0; font-weight: 400; }
+.affix { display: flex; align-items: stretch; max-width: 280px; }
+.affix input { flex: 1; width: 100%; }
+.affix .pre, .affix .suf { display: grid; place-items: center; padding: 0 12px; background: var(--bg); border: 1px solid #e1e1e6; color: var(--muted); font-size: .88rem; white-space: nowrap; }
+.affix .pre { border-right: 0; border-radius: 9px 0 0 9px; }
+.affix .suf { border-left: 0; border-radius: 0 9px 9px 0; }
+.affix .pre + input { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.affix input:has(+ .suf) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.list-edit { display: grid; gap: 8px; justify-items: start; }
+.list-rows { display: grid; gap: 6px; width: 100%; }
+.list-row { display: flex; gap: 6px; align-items: center; }
+.list-row input { flex: 1; }
+.tier-row .t-min { flex: 0 0 120px; }
+.tier-head { display: grid; grid-template-columns: 1fr 200px; font-size: .8rem; width: 100%; }
+.save-bar { position: sticky; bottom: 0; display: flex; gap: 12px; align-items: center; padding: 12px 0; background: linear-gradient(transparent, #fff 30%); }
+@media (max-width: 860px) { .save-bar { bottom: 64px; } .affix { max-width: none; } }
+.settings-form, .settings-section, .settings-section .fields > * { min-width: 0; }
+.settings-section .row { align-items: start; }
+.field input, .list-row input { min-width: 0; width: 100%; }
+.tier-row .t-min { width: 120px; }
+@media (max-width: 640px) {
+  .settings-section .row { grid-template-columns: 1fr; }
+  .settings-section { padding: 16px; }
+  .tier-row .t-min { flex-basis: 90px; width: 90px; }
+  .tier-row .muted, .tier-head { display: none; }
+}
