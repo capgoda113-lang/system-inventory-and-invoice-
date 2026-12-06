@@ -1,5 +1,5 @@
 "use strict";
-// "My work": the staff member's own page. Clock in/out, roster, leave, attendance and payslips.
+// "My work": the staff member's own page. Roster, leave, attendance and payslips.
 
 registerView("me", {
   title: "My work",
@@ -19,12 +19,7 @@ registerView("me", {
       return;
     }
     const e = me.employee;
-    const c = me.clocked_in;
     main.innerHTML = `<div class="page-head"><h1>Hi ${esc(e.preferred_name || e.full_name.split(" ")[0])}</h1><span class="spacer"></span><span class="muted">${esc(e.job_title || "")}</span></div>
-      <div class="card" style="text-align:center">
-        ${c ? `<p>You clocked in at <strong>${c.in_time}</strong>${c.late_mins ? ` (${c.late_mins} min late)` : ""}.</p>` : `<p>You are not clocked in.</p>`}
-        <button class="btn primary clock-big" id="clock">${c ? "Clock out" : "Clock in"}</button>
-      </div>
       <div class="grid-2"><div>
         <h2 class="section">My shifts (next 2 weeks)</h2>
         ${tableHtml([["day", "Date", "date"], ["time", "Time"], ["role", "Role"], ["note", "Note"]],
@@ -53,17 +48,6 @@ registerView("me", {
 
     myEotmSection($("#my-eotm"));
     $("#my-incident").addEventListener("click", () => incidentDialog());
-    $("#clock").addEventListener("click", async (ev) => {
-      ev.target.disabled = true;
-      try {
-        const r = await api("/me/clock", { method: "POST" });
-        toast(r.action === "in" ? `Clocked in at ${r.in_time}` : `Clocked out at ${r.out_time}. ${fmtNum(r.worked_hours)} hours.`);
-        route();
-      } catch (ex) {
-        toast(ex.message, true);
-        ev.target.disabled = false;
-      }
-    });
     $("#ask-leave").addEventListener("click", () => {
       const f = openDialog({
         title: "Ask for leave",
