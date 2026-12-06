@@ -262,19 +262,15 @@ const go = (hash) => (location.hash === hash ? route() : (location.hash = hash))
 
 // ---------- auth ----------
 
-// Business name, company (legal) name and logo, on the login page and in the sidebar.
-function setBrand({ company_name, legal_name, logo } = {}) {
+// Business name (page title) and company name under the logo, on the login page and in the sidebar.
+function setBrand({ company_name, legal_name } = {}) {
   const name = company_name || "Cheevit Cheeva";
   $$(".company-name").forEach((el) => (el.textContent = name));
+  $$(".brand-logo").forEach((el) => (el.alt = name));
   const legal = legal_name ?? "Forsee Joy Sdn Bhd";
   $$(".legal-name").forEach((el) => {
     el.textContent = legal;
     el.hidden = !legal;
-  });
-  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
-  $$(".brand-mark").forEach((el) => {
-    el.innerHTML = logo ? `<img src="${esc(logo)}" alt="${esc(name)} logo" />` : esc(initials || "•");
-    el.classList.toggle("has-logo", !!logo);
   });
 }
 
