@@ -4,7 +4,7 @@
 (async function init() {
   fetch("/api/public-info")
     .then((r) => r.json())
-    .then((d) => $$(".company-name").forEach((el) => (el.textContent = d.company_name)))
+    .then((d) => setCompanyName(d.company_name))
     .catch(() => {});
   if (!state.token) return logout();
   try {

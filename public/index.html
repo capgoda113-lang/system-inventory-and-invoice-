@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#b4532a" />
+  <meta name="theme-color" content="#ffffff" />
   <title>Cheevit Cheeva</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -11,6 +11,7 @@
   <!-- Login -->
   <section id="login-view" class="login" hidden>
     <form id="login-form" class="card login-card">
+      <span class="brand-mark big">CC</span>
       <h1 class="company-name">Cheevit Cheeva</h1>
       <p class="muted">Café management · sign in</p>
       <label>Username <input name="username" autocomplete="username" autocapitalize="none" required /></label>
@@ -24,18 +25,25 @@
   <div id="app-view" class="shell" hidden>
     <aside class="sidebar">
       <div class="brand-row">
+        <span class="brand-mark">CC</span>
         <strong class="brand company-name">Cheevit Cheeva</strong>
       </div>
       <nav id="nav" class="nav"></nav>
       <div class="user-box">
-        <div><strong id="whoami"></strong><br /><span id="whorole" class="muted"></span></div>
+        <div class="who"><strong id="whoami"></strong><span id="whorole" class="muted"></span></div>
         <div class="user-actions">
           <button id="change-password" class="btn ghost small">Password</button>
           <button id="logout" class="btn ghost small">Log out</button>
         </div>
       </div>
     </aside>
-    <main id="main"></main>
+    <main id="main">
+      <header class="topbar no-print">
+        <h1 id="group-title" class="group-title"></h1>
+        <nav id="tabs" class="tabs" hidden></nav>
+      </header>
+      <div id="view" class="view"></div>
+    </main>
   </div>
 
   <dialog id="dialog"><div id="dialog-body"></div></dialog>
