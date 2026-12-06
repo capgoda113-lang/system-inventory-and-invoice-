@@ -214,7 +214,7 @@ const ICONS = {
 const svgIcon = (name) =>
   `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
 const GROUPS = [
-  { key: "home", title: "Home", views: [["dashboard", "Overview"], ["me", "My work"], ["kiosk", "Clock in / out"]] },
+  { key: "home", title: "Home", views: [["dashboard", "Overview"], ["me", "My work"]] },
   { key: "stock", title: "Stock", views: [["stock", "Items"], ["counts", "Counts"], ["history", "History"], ["purchasing", "Purchasing"], ["suppliers", "Suppliers"], ["menu", "Menu & recipes"], ["stockreports", "Reports"]] },
   { key: "team", title: "Team", views: [["staff", "Staff"], ["roster", "Roster"], ["payroll", "Payroll"], ["ops", "Daily operations"], ["eotm", "Employee of the Month"], ["teamreports", "Reports"]] },
   { key: "business", title: "Business", views: [["invoices", "Invoices & expenses"], ["customers", "Customers"], ["bizreports", "Reports"]] },
