@@ -4,7 +4,7 @@
 (async function init() {
   fetch("/api/public-info")
     .then((r) => r.json())
-    .then((d) => setCompanyName(d.company_name))
+    .then((d) => setBrand(d))
     .catch(() => {});
   if (!state.token) return logout();
   try {

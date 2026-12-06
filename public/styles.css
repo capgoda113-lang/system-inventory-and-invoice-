@@ -457,3 +457,29 @@ a { color: var(--text); }
   .tier-row .t-min { flex-basis: 90px; width: 90px; }
   .tier-row .muted, .tier-head { display: none; }
 }
+
+/* Logo, company name, settings at the bottom of the sidebar */
+.brand-text { display: grid; line-height: 1.25; min-width: 0; }
+.legal-name { font-size: .74rem; color: var(--muted); font-weight: 500; }
+.brand-mark.has-logo { background: none; overflow: hidden; }
+.brand-mark img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.brand-mark.has-logo { width: 40px; height: 40px; }
+.brand-mark.big.has-logo { width: 96px; height: 96px; border-radius: 0; }
+.login-brand { display: grid; justify-items: center; text-align: center; gap: 6px; margin-bottom: 8px; }
+.login-brand h1 { font-size: 1.45rem; letter-spacing: -.01em; margin-top: 6px; }
+.login-brand .legal-name { font-size: .85rem; }
+.login-sub { text-align: center; }
+.nav-bottom { flex: none; border-top: 1px solid var(--border); padding-top: 8px; }
+.logo-edit { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.logo-preview { width: 72px; height: 72px; border: 1px dashed #d4d4d8; border-radius: 12px; display: grid; place-items: center; overflow: hidden; font-size: .75rem; }
+.logo-preview img { width: 100%; height: 100%; object-fit: contain; }
+.topbar-row { display: flex; align-items: center; gap: 10px; }
+.topbar-row .group-title { flex: 1; }
+.m-only { display: none; }
+@media (max-width: 860px) {
+  .m-only { display: inline-flex; }
+  .user-box { display: none; }
+  .nav-bottom { border-top: 0; padding-top: 0; flex: 1 1 0; max-width: 20%; }
+  .nav { flex: 4 1 0; }
+  .nav-bottom a { flex: 1; }
+}

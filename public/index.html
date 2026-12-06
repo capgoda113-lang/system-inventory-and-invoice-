@@ -11,9 +11,12 @@
   <!-- Login -->
   <section id="login-view" class="login" hidden>
     <form id="login-form" class="card login-card">
-      <span class="brand-mark big">CC</span>
-      <h1 class="company-name">Cheevit Cheeva</h1>
-      <p class="muted">Café management · sign in</p>
+      <div class="login-brand">
+        <span class="brand-mark big">CC</span>
+        <h1 class="company-name">Cheevit Cheeva</h1>
+        <span class="legal-name muted">Forsee Joy Sdn Bhd</span>
+      </div>
+      <p class="muted login-sub">Sign in to continue</p>
       <label>Username <input name="username" autocomplete="username" autocapitalize="none" required /></label>
       <label>Password <input name="password" type="password" autocomplete="current-password" required /></label>
       <p id="login-error" class="error" hidden></p>
@@ -26,9 +29,10 @@
     <aside class="sidebar">
       <div class="brand-row">
         <span class="brand-mark">CC</span>
-        <strong class="brand company-name">Cheevit Cheeva</strong>
+        <div class="brand-text"><strong class="brand company-name">Cheevit Cheeva</strong><span class="legal-name">Forsee Joy Sdn Bhd</span></div>
       </div>
       <nav id="nav" class="nav"></nav>
+      <nav id="nav-bottom" class="nav nav-bottom"></nav>
       <div class="user-box">
         <div class="who"><strong id="whoami"></strong><span id="whorole" class="muted"></span></div>
         <div class="user-actions">
@@ -39,7 +43,8 @@
     </aside>
     <main id="main">
       <header class="topbar no-print">
-        <h1 id="group-title" class="group-title"></h1>
+        <div class="topbar-row"><h1 id="group-title" class="group-title"></h1>
+          <button id="m-account" class="btn ghost small m-only" type="button">Account</button></div>
         <nav id="tabs" class="tabs" hidden></nav>
       </header>
       <div id="view" class="view"></div>

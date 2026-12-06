@@ -81,11 +81,11 @@ app.get("/api/health", async (req, res) => {
 });
 
 app.get("/api/public-info", async (req, res) => {
-  let name = "Cheevit Cheeva";
+  let s = {};
   try {
-    name = (await getSettings()).company_name || name;
+    s = await getSettings();
   } catch {}
-  res.json({ company_name: name });
+  res.json({ company_name: s.company_name || "Cheevit Cheeva", legal_name: s.legal_name ?? "Forsee Joy Sdn Bhd", logo: s.logo || "" });
 });
 
 app.post("/api/auth/login", async (req, res) => {

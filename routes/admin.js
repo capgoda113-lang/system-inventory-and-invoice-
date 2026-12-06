@@ -89,6 +89,15 @@ router.get("/settings", async (req, res) => {
 
 const EDITABLE = {
   company_name: (v) => text(v) || "Cheevit Cheeva",
+  legal_name: (v) => text(v),
+  // Logo as a small image data URL (the browser shrinks it first); "" removes it.
+  logo: (v) => {
+    if (v === "" || v === null) return "";
+    const s = String(v);
+    if (!/^data:image\/(png|jpeg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/=]+$/.test(s)) throw new HttpError(400, "The logo must be a PNG, JPG, WEBP or SVG image");
+    if (s.length > 1500000) throw new HttpError(400, "The logo file is too big; please use a smaller image");
+    return s;
+  },
   count_variance_value_limit: (v) => Math.max(0, Number(v) || 0),
   po_approval_limit: (v) => Math.max(0, Number(v) || 0),
   target_food_cost_pct: (v) => Math.min(100, Math.max(1, Number(v) || 30)),
@@ -130,7 +139,8 @@ router.put("/settings", requirePerm("settings.edit"), async (req, res) => {
       [key, JSON.stringify(value), req.user.username]
     );
     if (JSON.stringify(before[key]) !== JSON.stringify(value)) {
-      await audit(null, req.user, "settings.update", "setting", key, { from: before[key], to: value });
+      const shown = (x) => (key === "logo" ? (x ? "(image)" : "(none)") : x);
+      await audit(null, req.user, "settings.update", "setting", key, { from: shown(before[key]), to: shown(value) });
     }
   }
   res.json(await getSettings());
