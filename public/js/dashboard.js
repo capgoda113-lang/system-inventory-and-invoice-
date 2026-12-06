@@ -17,10 +17,19 @@ registerView("dashboard", {
         ? `<div class="bars">${rows.map((r) => `<div class="bar-row"><span class="bar-label">${esc(r[labelKey])}</span><span class="bar-track"><span class="bar-fill" style="width:${(Math.abs(r[key]) / max) * 100}%"></span></span><span class="bar-value">${fmtMoney(r[key], 0)}</span></div>`).join("")}</div>`
         : `<p class="muted">Nothing yet this month.</p>`;
     };
+    // Only flagged tiles (warn/bad) are shown, so the page lists just what needs doing.
+    const attention = (html) => {
+      const wrap = document.createElement("div");
+      wrap.innerHTML = html;
+      const flagged = [...wrap.querySelectorAll(".tile.warn, .tile.bad")];
+      return flagged.length
+        ? `<div class="summary">${flagged.map((t) => t.outerHTML).join("")}</div>`
+        : `<div class="all-clear">✓ All clear. Nothing needs your attention right now.</div>`;
+    };
     const monthName = (m) => new Date(`${m}-01T00:00:00`).toLocaleDateString(undefined, { month: "short", year: "2-digit" });
     main.innerHTML = `<div class="page-head"><h1>Dashboard</h1><span class="spacer"></span><span class="muted">${new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</span></div>
       <h2 class="section">Needs attention</h2>
-      <div class="summary">
+      ${attention(`
         ${tile(d.to_review, "Invoices to review", "#/invoices", d.to_review ? "warn" : "")}
         ${tile(d.to_approve, "Invoices to approve", "#/invoices", d.to_approve ? "warn" : "")}
         ${tile(fmtMoney(d.overdue_total, 0), `Overdue bills (${d.overdue_count})`, "#/reports/payables_ageing", d.overdue_count ? "bad" : "")}
@@ -38,8 +47,7 @@ registerView("dashboard", {
         ${tile(d.service_due, `Equipment service due (${d.broken} broken)`, "#/ops/equipment", d.broken ? "bad" : d.service_due ? "warn" : "")}
         ${tile(d.open_incidents, "Open incidents", "#/ops/incidents", d.open_incidents ? "warn" : "")}
         ${tile(d.open_complaints, "Open customer complaints", "#/customers/feedback", d.open_complaints ? "bad" : "")}
-        ${tile(d.missing_clockouts, "Missing clock-outs", "#/staff/attendance", d.missing_clockouts ? "warn" : "")}
-      </div>
+        ${tile(d.missing_clockouts, "Missing clock-outs", "#/staff/attendance", d.missing_clockouts ? "warn" : "")}`)}
       <h2 class="section">This month</h2>
       <div class="summary">
         ${tile(fmtMoney(d.expenses_mtd, 0), "Expenses posted", "#/reports/expenses_by_category")}
