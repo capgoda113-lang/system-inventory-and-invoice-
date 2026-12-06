@@ -214,9 +214,9 @@ const svgIcon = (name) =>
   `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
 const GROUPS = [
   { key: "home", title: "Home", views: [["dashboard", "Overview"], ["me", "My work"], ["kiosk", "Clock in / out"]] },
-  { key: "stock", title: "Stock", views: [["stock", "Items"], ["counts", "Counts"], ["history", "History"], ["purchasing", "Purchasing"], ["suppliers", "Suppliers"], ["menu", "Menu & recipes"]] },
-  { key: "team", title: "Team", views: [["staff", "Staff"], ["roster", "Roster"], ["payroll", "Payroll"], ["ops", "Daily operations"], ["eotm", "Employee of the Month"]] },
-  { key: "business", title: "Business", views: [["invoices", "Invoices & expenses"], ["customers", "Customers"], ["reports", "Reports"], ["settings", "Settings"], ["users", "Users"], ["audit", "Audit log"]] },
+  { key: "stock", title: "Stock", views: [["stock", "Items"], ["counts", "Counts"], ["history", "History"], ["purchasing", "Purchasing"], ["suppliers", "Suppliers"], ["menu", "Menu & recipes"], ["stockreports", "Reports"]] },
+  { key: "team", title: "Team", views: [["staff", "Staff"], ["roster", "Roster"], ["payroll", "Payroll"], ["ops", "Daily operations"], ["eotm", "Employee of the Month"], ["teamreports", "Reports"]] },
+  { key: "business", title: "Business", views: [["invoices", "Invoices & expenses"], ["customers", "Customers"], ["bizreports", "Reports"], ["settings", "Settings"], ["users", "Users"], ["audit", "Audit log"]] },
 ];
 const groupOf = (name) => GROUPS.find((g) => g.views.some(([v]) => v === name));
 const groupViews = (g) => g.views.filter(([v]) => visible(v));
@@ -277,6 +277,7 @@ async function enterApp(user) {
   $("#whoami").textContent = user.full_name || user.username;
   $("#whorole").textContent = user.role_label;
   try {
+    state.reportList = await api("/reports").catch(() => []);
     const [settings, stockMeta, invMeta] = await Promise.all([api("/settings"), api("/meta/stock"), api("/meta/invoices")]);
     state.settings = settings;
     state.meta = { ...stockMeta, ...invMeta };

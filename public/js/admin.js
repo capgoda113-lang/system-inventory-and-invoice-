@@ -109,59 +109,122 @@ registerView("audit", {
   },
 });
 
+// Settings: one section at a time, plain-language labels with a short hint under each.
+const SETTINGS_SECTIONS = [
+  ["general", "Business"],
+  ["stock", "Stock & buying"],
+  ["staff", "Staff & payroll"],
+  ["eotm", "Employee of the Month"],
+  ["customers", "Customer loyalty"],
+  ["lists", "Lists"],
+];
+const settingsTab = { tab: "general" };
+
+function listEditor(name, values, placeholder) {
+  const row = (v) => `<div class="list-row"><input value="${esc(v)}" placeholder="${esc(placeholder)}" /><button type="button" class="btn ghost small" data-remove title="Remove">✕</button></div>`;
+  return `<div class="list-edit" data-list="${name}" data-placeholder="${esc(placeholder)}">
+    <div class="list-rows">${values.map(row).join("")}</div>
+    <button type="button" class="btn small" data-add>+ Add</button></div>`;
+}
+function tierEditor(tiers) {
+  const row = (t) => `<div class="list-row tier-row"><input class="t-name" value="${esc(t.name)}" placeholder="Tier name, e.g. Gold" />
+    <input class="t-min" type="number" min="0" step="1" value="${esc(t.min)}" placeholder="Points" /><span class="muted">points</span>
+    <button type="button" class="btn ghost small" data-remove title="Remove">✕</button></div>`;
+  return `<div class="list-edit" data-list="loyalty_tiers"><div class="tier-head muted"><span>Tier name</span><span>Points earned in total</span></div>
+    <div class="list-rows">${tiers.map(row).join("")}</div>
+    <button type="button" class="btn small" data-add-tier>+ Add tier</button></div>`;
+}
+const setField = (labelText, input, hint) => `<label class="field"><span class="field-label">${labelText}</span>${input}${hint ? `<span class="hint">${hint}</span>` : ""}</label>`;
+const numIn = (name, value, { min = 0, step = 1, max, prefix, suffix } = {}) =>
+  `<span class="affix">${prefix ? `<span class="pre">${prefix}</span>` : ""}<input name="${name}" type="number" min="${min}" ${max ? `max="${max}"` : ""} step="${step}" value="${esc(value)}" />${suffix ? `<span class="suf">${suffix}</span>` : ""}</span>`;
+const textIn = (name, value, placeholder = "") => `<input name="${name}" value="${esc(value || "")}" placeholder="${esc(placeholder)}" />`;
+
 registerView("settings", {
   title: "Settings",
   icon: "⚙️",
   nav: true,
   order: 10,
   perm: "settings.edit",
-  async load(main) {
+  async load(main, [tab]) {
+    if (tab && SETTINGS_SECTIONS.some(([k]) => k === tab)) settingsTab.tab = tab;
     const s = await api("/settings");
+    const w = s.eotm_weights || {};
+    const section = (key, title, intro, body) =>
+      `<section class="card settings-section" data-section="${key}" ${settingsTab.tab === key ? "" : "hidden"}>
+        <h2>${title}</h2>${intro ? `<p class="muted intro">${intro}</p>` : ""}<div class="fields">${body}</div></section>`;
     main.innerHTML = `<div class="page-head"><h1>Settings</h1></div>
-      <form class="card settings-form" id="set-form">
-        <label>Business name <input name="company_name" value="${esc(s.company_name || "")}" /></label>
-        <div class="row">
-          <label>Stock count: flag differences worth more than (RM) <input name="count_variance_value_limit" type="number" min="0" step="1" value="${s.count_variance_value_limit ?? 50}" /></label>
-          <label>Invoices: flag price changes bigger than (%) <input name="invoice_price_variance_pct" type="number" min="0" step="1" value="${s.invoice_price_variance_pct ?? 10}" /></label>
-        </div>
-        <div class="row">
-          <label>Purchase orders above this need a manager (RM) <input name="po_approval_limit" type="number" min="0" step="1" value="${s.po_approval_limit ?? 500}" /></label>
-          <label>Deliveries: price change needing approval (%) <input name="grn_price_variance_pct" type="number" min="0" step="1" value="${s.grn_price_variance_pct ?? 10}" /></label>
-        </div>
-        <div class="row">
-          <label>Target food cost (% of selling price) <input name="target_food_cost_pct" type="number" min="1" max="100" step="1" value="${s.target_food_cost_pct ?? 30}" /></label>
-        </div>
-        <h2 class="section">Staff and payroll</h2>
-        <label>Business address (shown on payslips) <input name="company_address" value="${esc(s.company_address || "")}" /></label>
-        <div class="row">
-          <label>Employer EPF no <input name="employer_epf_no" value="${esc(s.employer_epf_no || "")}" /></label>
-          <label>Employer SOCSO no <input name="employer_socso_no" value="${esc(s.employer_socso_no || "")}" /></label>
-          <label>Employer tax no (E number) <input name="employer_tax_no" value="${esc(s.employer_tax_no || "")}" /></label>
-        </div>
-        <div class="row">
-          <label>Minimum wage per month (RM) <input name="min_wage_monthly" type="number" min="0" step="0.01" value="${s.min_wage_monthly ?? 1700}" /></label>
-          <label>Minimum wage per hour (RM) <input name="min_wage_hourly" type="number" min="0" step="0.01" value="${s.min_wage_hourly ?? 8.72}" /></label>
-          <label>Overtime limit per month (hours) <input name="max_ot_hours_month" type="number" min="0" step="1" value="${s.max_ot_hours_month ?? 104}" /></label>
-          <label>Minutes late before it counts <input name="late_grace_mins" type="number" min="0" step="1" value="${s.late_grace_mins ?? 5}" /></label>
-        </div>
-        <h2 class="section">Employee of the Month</h2>
-        <p class="muted">How much each category counts (the app works out the share, so they don't have to add up to 100).</p>
-        <div class="row">${[["attendance", "Attendance"], ["service", "Customer service"], ["teamwork", "Teamwork"], ["quality", "Quality & SOP"], ["productivity", "Productivity"], ["initiative", "Initiative"], ["manager", "Manager review"]]
-          .map(([k, l]) => `<label>${l} <input name="w_${k}" type="number" min="0" step="1" value="${s.eotm_weights?.[k] ?? 0}" /></label>`).join("")}</div>
-        <label>New starters need this many days to win <input name="eotm_min_service_days" type="number" min="0" step="1" value="${s.eotm_min_service_days ?? 30}" /></label>
-        <h2 class="section">Customer loyalty</h2>
-        <div class="row">
-          <label>Points per RM1 spent <input name="loyalty_points_per_rm" type="number" min="0" step="0.1" value="${s.loyalty_points_per_rm ?? 1}" /></label>
-          <label>Referral bonus (points, to both) <input name="loyalty_referral_bonus" type="number" min="0" step="1" value="${s.loyalty_referral_bonus ?? 50}" /></label>
-          <label>Birthday bonus (points) <input name="loyalty_birthday_bonus" type="number" min="0" step="1" value="${s.loyalty_birthday_bonus ?? 100}" /></label>
-        </div>
-        <label>Tiers, one per line as "Name: points earned in total" <textarea name="loyalty_tiers" rows="3">${esc((s.loyalty_tiers || []).map((t) => `${t.name}: ${t.min}`).join("\n"))}</textarea></label>
-        <label>Expense categories (one per line) <textarea name="expense_categories" rows="8">${esc((s.expense_categories || []).join("\n"))}</textarea></label>
-        <label>Departments for stock issues (one per line) <textarea name="departments" rows="4">${esc((s.departments || []).join("\n"))}</textarea></label>
-        <p class="error" hidden></p>
-        <div class="dialog-actions"><span class="spacer"></span><button class="btn primary">Save settings</button></div>
+      <div class="chips" id="set-tabs">${SETTINGS_SECTIONS.map(([k, l]) => `<button type="button" class="chip ${settingsTab.tab === k ? "active" : ""}" data-tab="${k}">${l}</button>`).join("")}</div>
+      <form id="set-form" class="settings-form">
+        ${section("general", "Business details", "Shown on the login screen, payslips and printed documents.", `
+          ${setField("Business name", textIn("company_name", s.company_name, "Cheevit Cheeva"))}
+          ${setField("Business address", textIn("company_address", s.company_address, "Street, city, postcode"), "Printed on payslips.")}`)}
+        ${section("stock", "Stock & buying", "When the app should warn you or ask a manager to approve.", `
+          ${setField("Stock count difference to flag", numIn("count_variance_value_limit", s.count_variance_value_limit ?? 50, { prefix: "RM" }), "A count line that is off by more than this is highlighted for the manager.")}
+          ${setField("Invoice price change to flag", numIn("invoice_price_variance_pct", s.invoice_price_variance_pct ?? 10, { suffix: "%" }), "Warn when a supplier charges more (or less) than last time by this much.")}
+          ${setField("Purchase orders that need a manager", numIn("po_approval_limit", s.po_approval_limit ?? 500, { prefix: "RM" }), "Orders above this amount wait for a manager before they can be sent.")}
+          ${setField("Delivery price change that needs approval", numIn("grn_price_variance_pct", s.grn_price_variance_pct ?? 10, { suffix: "%" }), "A delivery priced differently from the order by this much waits for a manager.")}
+          ${setField("Target food cost", numIn("target_food_cost_pct", s.target_food_cost_pct ?? 30, { min: 1, max: 100, suffix: "% of price" }), "Used to suggest menu prices and flag items that cost too much to make.")}`)}
+        ${section("staff", "Staff & payroll", "Employer numbers and the rules used for attendance and pay.", `
+          <h3>Employer numbers</h3>
+          <div class="row">
+            ${setField("EPF (KWSP) no", textIn("employer_epf_no", s.employer_epf_no))}
+            ${setField("SOCSO (PERKESO) no", textIn("employer_socso_no", s.employer_socso_no))}
+            ${setField("Tax no (E number)", textIn("employer_tax_no", s.employer_tax_no))}
+          </div>
+          <h3>Pay rules</h3>
+          <div class="row">
+            ${setField("Minimum wage per month", numIn("min_wage_monthly", s.min_wage_monthly ?? 1700, { step: 0.01, prefix: "RM" }))}
+            ${setField("Minimum wage per hour", numIn("min_wage_hourly", s.min_wage_hourly ?? 8.72, { step: 0.01, prefix: "RM" }))}
+          </div>
+          <div class="row">
+            ${setField("Overtime limit per month", numIn("max_ot_hours_month", s.max_ot_hours_month ?? 104, { suffix: "hours" }), "You are warned when someone goes over this.")}
+            ${setField("Grace time before late", numIn("late_grace_mins", s.late_grace_mins ?? 5, { suffix: "minutes" }), "Clocking in within this time still counts as on time.")}
+          </div>`)}
+        ${section("eotm", "Employee of the Month", "How much each area counts in the score. Use any numbers: a bigger number counts more, and they don't need to add up to 100.", `
+          <div class="row">${[["attendance", "Attendance"], ["service", "Customer service"], ["teamwork", "Teamwork"], ["quality", "Quality & SOP"], ["productivity", "Productivity"], ["initiative", "Initiative"], ["manager", "Manager review"]]
+            .map(([k, l]) => setField(l, numIn(`w_${k}`, w[k] ?? 0))).join("")}</div>
+          ${setField("New starters can win after", numIn("eotm_min_service_days", s.eotm_min_service_days ?? 30, { suffix: "days" }))}`)}
+        ${section("customers", "Customer loyalty", "How members earn points, and the tiers they move up through.", `
+          <div class="row">
+            ${setField("Points per RM1 spent", numIn("loyalty_points_per_rm", s.loyalty_points_per_rm ?? 1, { step: 0.1, suffix: "points" }))}
+            ${setField("Referral bonus", numIn("loyalty_referral_bonus", s.loyalty_referral_bonus ?? 50, { suffix: "points" }), "Given to both the new member and the friend who referred them.")}
+            ${setField("Birthday bonus", numIn("loyalty_birthday_bonus", s.loyalty_birthday_bonus ?? 100, { suffix: "points" }))}
+          </div>
+          <h3>Tiers</h3>
+          <p class="hint">A member reaches a tier once they have earned this many points in total.</p>
+          ${tierEditor(s.loyalty_tiers || [])}`)}
+        ${section("lists", "Lists", "The choices shown in drop-down menus around the app.", `
+          <div class="grid2">
+            <div><h3>Expense categories</h3><p class="hint">Used when entering invoices and expenses.</p>${listEditor("expense_categories", s.expense_categories || [], "e.g. Utilities")}</div>
+            <div><h3>Departments</h3><p class="hint">Who stock is issued to.</p>${listEditor("departments", s.departments || [], "e.g. Kitchen")}</div>
+          </div>`)}
+        <div class="save-bar"><p class="error" hidden></p><span class="spacer"></span><button class="btn primary">Save settings</button></div>
       </form>`;
-    $("#set-form").addEventListener("submit", async (e) => {
+
+    $$("#set-tabs .chip").forEach((b) =>
+      b.addEventListener("click", () => {
+        settingsTab.tab = b.dataset.tab;
+        $$("#set-tabs .chip").forEach((x) => x.classList.toggle("active", x === b));
+        $$(".settings-section", main).forEach((sec) => (sec.hidden = sec.dataset.section !== settingsTab.tab));
+      })
+    );
+    const form = $("#set-form");
+    form.addEventListener("click", (e) => {
+      const rm = e.target.closest("[data-remove]");
+      if (rm) return rm.closest(".list-row").remove();
+      const add = e.target.closest("[data-add]");
+      if (add) {
+        const box = add.closest(".list-edit");
+        box.querySelector(".list-rows").insertAdjacentHTML("beforeend", `<div class="list-row"><input placeholder="${esc(box.dataset.placeholder)}" /><button type="button" class="btn ghost small" data-remove title="Remove">✕</button></div>`);
+        return box.querySelector(".list-row:last-child input").focus();
+      }
+      const addTier = e.target.closest("[data-add-tier]");
+      if (addTier) {
+        addTier.closest(".list-edit").querySelector(".list-rows").insertAdjacentHTML("beforeend", tierEditor([{ name: "", min: "" }]).match(/<div class="list-row[\s\S]*?<\/button><\/div>/)[0]);
+      }
+    });
+    const listValues = (name) => $$(`[data-list="${name}"] .list-rows input`, form).map((i) => i.value.trim()).filter(Boolean);
+    form.addEventListener("submit", async (e) => {
       e.preventDefault();
       const f = e.target;
       try {
@@ -182,19 +245,22 @@ registerView("settings", {
             min_wage_hourly: f.min_wage_hourly.value,
             max_ot_hours_month: f.max_ot_hours_month.value,
             late_grace_mins: f.late_grace_mins.value,
-            expense_categories: f.expense_categories.value.split("\n"),
-            departments: f.departments.value.split("\n"),
+            expense_categories: listValues("expense_categories"),
+            departments: listValues("departments"),
             eotm_weights: Object.fromEntries(["attendance", "service", "teamwork", "quality", "productivity", "initiative", "manager"].map((k) => [k, f[`w_${k}`].value])),
             eotm_min_service_days: f.eotm_min_service_days.value,
             loyalty_points_per_rm: f.loyalty_points_per_rm.value,
             loyalty_referral_bonus: f.loyalty_referral_bonus.value,
             loyalty_birthday_bonus: f.loyalty_birthday_bonus.value,
-            loyalty_tiers: f.loyalty_tiers.value.split("\n").map((l) => l.split(":")).filter((p) => p[0].trim()).map(([name, min]) => ({ name: name.trim(), min: Number(min) || 0 })),
+            loyalty_tiers: $$(".tier-row", f)
+              .map((r) => ({ name: $(".t-name", r).value.trim(), min: Number($(".t-min", r).value) || 0 }))
+              .filter((t) => t.name),
           },
         });
         state.meta.categories = state.settings.expense_categories;
         state.meta.departments = state.settings.departments;
-        $$(".company-name").forEach((el) => (el.textContent = state.settings.company_name));
+        setCompanyName(state.settings.company_name);
+        showFormError(f, "");
         toast("Settings saved");
       } catch (ex) {
         showFormError(f, ex.message);
