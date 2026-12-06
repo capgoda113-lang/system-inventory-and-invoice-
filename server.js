@@ -85,7 +85,7 @@ app.get("/api/public-info", async (req, res) => {
   try {
     s = await getSettings();
   } catch {}
-  res.json({ company_name: s.company_name || "Cheevit Cheeva", legal_name: s.legal_name ?? "Forsee Joy Sdn Bhd", logo: s.logo || "" });
+  res.json({ company_name: s.company_name || "Cheevit Cheeva", legal_name: s.legal_name ?? "Forsee Joy Sdn Bhd" });
 });
 
 app.post("/api/auth/login", async (req, res) => {
