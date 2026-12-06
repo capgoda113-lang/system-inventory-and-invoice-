@@ -95,9 +95,9 @@ registerView("roster", {
 registerView("kiosk", {
   title: "Clock in / out",
   icon: "⏱️",
-  nav: true,
   order: 6.4,
-  perm: "attendance.kiosk",
+  // Removed from the menu at Goda's request (2026-12-06); staff still clock in on "My work".
+  perm: () => false,
   async load(main) {
     const list = await api("/kiosk");
     main.innerHTML = `<div class="page-head"><h1>Clock in / out</h1><span class="spacer"></span><span class="muted" id="kiosk-clock"></span></div>
